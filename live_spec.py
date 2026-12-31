@@ -173,14 +173,27 @@ class Live:
         ctx = await self.browser.new_context(viewport={"width": 1280, "height": 800}, locale="en-US", user_agent=UA)
 
         async def guard(route):                                     # nothing but GET ever leaves an agent tab
-            if route.request.method != "GET":
-                return await route.abort()
-            await route.continue_()
+            try:
+                if route.request.method != "GET":
+                    return await route.abort()
+                await route.continue_()
+            except Exception:
+                pass
         await ctx.route("**/*", guard)
         page = await ctx.new_page()
         self.n += 1
         page.tab_id = self.n
         return page
+
+    async def close_ctx(self, ctx):
+        try:
+            await ctx.unroute_all(behavior="ignoreErrors")
+        except Exception:
+            pass
+        try:
+            await asyncio.wait_for(ctx.close(), timeout=5)
+        except Exception:
+            pass
 
     async def shot(self, page, kind="frame", **extra):
         try:
@@ -271,7 +284,7 @@ class Live:
                         m["hits"] += 1
                         m["hidden"] = round(m["hidden"] + page.load_s, 2)
                         old, main = main, page
-                        await old.context.close()
+                        await self.close_ctx(old.context)
                         self.emit("shadow", id=page.tab_id, state="COMMITTED", label=shadow["label"])
                         log(f"HIT: swapped in the preloaded shadow tab ({page.load_s:.1f}s page load hidden)", "hit")
                         continue
@@ -285,8 +298,9 @@ class Live:
         finally:
             m["total"] = el()
             streamer.cancel()
+            await asyncio.gather(streamer, return_exceptions=True)
             await self.shot(main)
-            await main.context.close()
+            await self.close_ctx(main.context)
         m["hit_rate"] = round(100 * m["hits"] / m["spec_steps"]) if m["spec_steps"] else None
         self.emit("run_end", **m)
         log(f"finished in {m['total']}s: {m['outcome']}" + (f" -> {m['answer']}" if m["answer"] else ""), "sys")
@@ -304,11 +318,11 @@ class Live:
             return page
         except asyncio.CancelledError:                               # a miss while still loading
             self.emit("shadow", id=page.tab_id, state="DISCARDED", label=label)
-            await page.context.close()
+            await self.close_ctx(page.context)
             raise
         except Exception:
             self.emit("shadow", id=page.tab_id, state="DISCARDED", label=label + " (failed)")
-            await page.context.close()
+            await self.close_ctx(page.context)
             return None
 
     async def discard(self, shadow, m, count=True):
@@ -319,7 +333,7 @@ class Live:
         res = (await asyncio.gather(t, return_exceptions=True))[0]
         if res and not isinstance(res, BaseException):
             self.emit("shadow", id=res.tab_id, state="DISCARDED", label=shadow["label"])
-            await res.context.close()
+            await self.close_ctx(res.context)
         if count:
             m["wasted"] += 1
 
@@ -343,18 +357,28 @@ def app_for(live):
     app = web.Application()
     app.router.add_get("/", lambda r: web.FileResponse(HERE / "live_spec.html"))
 
+    sse_pad = (b":" + b" " * 4094 + b"\n") * 16 + b"\n"
+
     async def events(request):
-        resp = web.StreamResponse(headers={"Content-Type": "text/event-stream", "Cache-Control": "no-cache"})
+        resp = web.StreamResponse(headers={"Content-Type": "text/event-stream", "Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no"})
         await resp.prepare(request)
         q = asyncio.Queue()
         live.clients.add(q)
-        await resp.write(b"data: " + json.dumps({"type": "config", "presets": {k: v[0] for k, v in PRESETS.items()},
-                                                 "models": f"Guesser {GUESS_MODEL} ({GUESS_THINKING}) vs Agent {AGENT_MODEL} ({AGENT_THINKING})"}).encode() + b"\n\n")
         try:
+            await resp.write(b"data: " + json.dumps({"type": "config", "presets": {k: v[0] for k, v in PRESETS.items()},
+                                                     "models": f"Guesser {GUESS_MODEL} ({GUESS_THINKING}) vs Agent {AGENT_MODEL} ({AGENT_THINKING})"}).encode() + b"\n\n" + sse_pad)
             while True:
-                await resp.write(f"data: {await q.get()}\n\n".encode())
+                try:
+                    msg = await asyncio.wait_for(q.get(), timeout=15)
+                    chunk = f"data: {msg}\n\n".encode()
+                    await resp.write(chunk + (sse_pad if q.empty() and len(chunk) < 65536 else b""))
+                except asyncio.TimeoutError:
+                    await resp.write(b": keepalive\n\n")
+        except (ConnectionResetError, asyncio.CancelledError):
+            pass
         finally:
             live.clients.discard(q)
+        return resp
 
     async def run(request):
         body = await request.json()
@@ -365,16 +389,19 @@ def app_for(live):
         start = PRESETS[preset][1] if preset in PRESETS else start_for(task)
 
         async def go():
-            async with live.lock:
-                modes = ["normal", "spec"] if body.get("mode") == "compare" else [body.get("mode", "spec")]
-                res = {}
-                for i, mode in enumerate(modes):
-                    if i:
-                        await asyncio.sleep(2)                       # gentle on rate limits
-                    res[mode] = await live.run(task, start, mode)
-                if len(res) == 2:
-                    ok = all(r["outcome"] == "done" for r in res.values())
-                    live.emit("compare", normal=res["normal"]["total"], spec=res["spec"]["total"], ok=ok)
+            try:
+                async with live.lock:
+                    modes = ["normal", "spec"] if body.get("mode") == "compare" else [body.get("mode", "spec")]
+                    res = {}
+                    for i, mode in enumerate(modes):
+                        if i:
+                            await asyncio.sleep(2)                       # gentle on rate limits
+                        res[mode] = await live.run(task, start, mode)
+                    if len(res) == 2:
+                        ok = all(r["outcome"] == "done" for r in res.values())
+                        live.emit("compare", normal=res["normal"]["total"], spec=res["spec"]["total"], ok=ok)
+            except Exception as exc:
+                live.emit("log", text=f"[err] {type(exc).__name__}: {str(exc)[:120]}", kind="block")
         asyncio.create_task(go())
         return web.json_response({"ok": True})
 
