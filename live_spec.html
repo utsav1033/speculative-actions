@@ -758,7 +758,7 @@ aside#rail {
     <div class="browser" id="main-box">
       <div class="taskbar">
         <label for="task">Task</label>
-        <input id="task" aria-label="Task" placeholder="Ask anything or paste any public URL — e.g. Find a paper on FlashAttention" value="Find the director of Parasite (2019 film) and what university they attended.">
+        <input id="task" aria-label="Task" placeholder="Ask anything — auto-routes to Wikipedia, arXiv, GitHub, docs, or any pasted URL" value="Find the director of Parasite (2019 film) and what university they attended.">
       </div>
       <div class="urlbar">
         <span class="owner-tag"><i></i>Live Browser</span>
@@ -769,7 +769,7 @@ aside#rail {
       <div class="view" id="main-view">
         <div id="empty">
           <span class="eyebrow">Authoritative Browser · Smart Agent In Control</span>
-          <p>Type any task above (mentions of "paper" open arXiv; paste any public URL to start there) and click <strong>Speculative</strong> or <strong>Compare both</strong>.</p>
+          <p>Type any task above — <strong>epitaph</strong> auto-picks the right site (or opens any URL you paste). Press <strong>Enter</strong> or click <strong>Speculative</strong>.</p>
           <span class="hint">Dashed amber ring = Guesser's preview · Solid black cursor = Agent's real action</span>
         </div>
         <img id="frame" alt="Live agent browser viewport" hidden>
@@ -883,7 +883,7 @@ aside#rail {
 {
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-let presets = {}, activePreset = "wikipedia", running = null, runStart = 0, race = null, cards = new Map(), activeShadowId = null, logCount = 0, swapTimer = null;
+let presets = {}, running = null, runStart = 0, race = null, cards = new Map(), activeShadowId = null, logCount = 0, swapTimer = null;
 
 $("log-toggle").onclick = () => {
   const open = $("log-drawer").classList.toggle("open");
@@ -892,7 +892,6 @@ $("log-toggle").onclick = () => {
 };
 
 function markPreset(key) {
-  activePreset = key;
   document.querySelectorAll("[data-p]").forEach(b => b.classList.toggle("active", b.dataset.p === key));
 }
 
@@ -903,12 +902,8 @@ document.querySelectorAll("[data-p]").forEach(b => b.onclick = () => {
 
 $("task").addEventListener("input", () => {
   const val = $("task").value.trim().toLowerCase();
-  const exact = Object.keys(presets).find(k => presets[k].toLowerCase() === val);
-  if (exact) return markPreset(exact);
-  if (/https?:\/\/\S+/.test(val)) return markPreset("");
-  if (/(arxiv|paper|preprint|abstract|research|citation)/.test(val)) return markPreset("arxiv");
-  if (/(github|repository|\brepo\b|pull request|latest release)/.test(val)) return markPreset("github");
-  if (/(wikipedia|\bwiki\b)/.test(val)) return markPreset("wikipedia");
+  const exact = Object.keys(presets).find(k => presets[k].toLowerCase() === val) || "";
+  markPreset(exact);
 });
 
 $("task").addEventListener("keydown", ev => {
@@ -923,7 +918,7 @@ document.querySelectorAll("[data-m]").forEach(b => b.onclick = async () => {
   const r = await fetch("/api/run", {
     method: "POST",
     headers: {"Content-Type": "application/json"},
-    body: JSON.stringify({task, mode: b.dataset.m, preset: activePreset})
+    body: JSON.stringify({task, mode: b.dataset.m})
   });
   if ((await r.json()).busy) log("Busy: a run is in progress.", "block");
 });

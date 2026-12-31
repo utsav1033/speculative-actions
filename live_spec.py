@@ -161,6 +161,33 @@ class LLM:
                     continue
                 raise
 
+    async def route(self, task):
+        """Pick the best public read-only start URL for an ambiguous custom task."""
+        prompt = (
+            f"Pick the single best public, read-only starting URL to answer this browser task: {task}\n"
+            "Prefer sites with clean GET search/links: https://en.wikipedia.org/wiki/Main_Page (general facts/people/companies/films), "
+            "https://arxiv.org/ (research papers/ML/science), https://docs.python.org/3/ (Python docs), "
+            "https://news.ycombinator.com/ (tech news), or https://github.com/search?q=<keyword>&type=repositories (GitHub repos/releases).\n"
+            "Reply with ONLY the https:// URL, nothing else."
+        )
+        try:
+            if self.base:
+                r = await self.oa.chat.completions.create(model=os.getenv("LLM_MODEL", GUESS_MODEL),
+                                                          messages=[{"role": "user", "content": prompt}])
+                raw = (r.choices[0].message.content or "").strip()
+            else:
+                t = self.types
+                r = await self.g.aio.models.generate_content(model=GUESS_MODEL, contents=prompt, config=t.GenerateContentConfig(
+                    thinking_config=t.ThinkingConfig(thinking_level=GUESS_THINKING)))
+                raw = (r.text or "").strip()
+            if m := re.search(r"https?://[^\s\"'<>`]+", raw):
+                u = m[0].rstrip(".,;)")
+                if urlparse(u).scheme in ("http", "https") and not UNSAFE_URL.search(u):
+                    return u
+        except Exception:
+            pass
+        return PRESETS["wikipedia"][1]
+
 
 # ---------------------------------------------------------------- browser + engine
 class Live:
@@ -403,11 +430,12 @@ def app_for(live):
             return web.json_response({"busy": True})
         task = body.get("task", "").strip()
         exact = next((k for k, v in PRESETS.items() if v[0] == task), None)
-        start = PRESETS[exact][1] if exact else start_for(task, body.get("preset"))
+        fast_start = PRESETS[exact][1] if exact else start_for(task)
 
         async def go():
             try:
                 async with live.lock:
+                    start = fast_start or await live.llm.route(task)
                     modes = ["normal", "spec"] if body.get("mode") == "compare" else [body.get("mode", "spec")]
                     res = {}
                     for i, mode in enumerate(modes):
@@ -427,20 +455,20 @@ def app_for(live):
     return app
 
 
-def start_for(task, preset=None):
-    """Custom tasks: a URL in the task wins, else infer obvious site from wording, else active preset, else Wikipedia."""
+def start_for(task):
+    """Fast deterministic router for obvious sites; returns None so LLM.route() picks for ambiguous tasks."""
     if m := re.search(r"https?://\S+", task):
-        return m[0]
+        return m[0].rstrip(".,;)")
     t = task.lower()
-    if any(w in t for w in ("arxiv", "paper", "preprint", "abstract", "research", "citation")):
+    if any(w in t for w in ("arxiv", "paper", "preprint", "abstract", "research", "citation", "lora", "flashattention", "iclr", "neurips", "icml", "cvpr")):
         return PRESETS["arxiv"][1]
-    if any(w in t for w in ("github", "repository", "repo", "pull request", "latest release")):
-        return "https://github.com/"
-    if any(w in t for w in ("wikipedia", "wiki")):
+    if any(w in t for w in ("python docs", "asyncio", "python.org", "stdlib")):
+        return "https://docs.python.org/3/"
+    if any(w in t for w in ("hacker news", "ycombinator")):
+        return "https://news.ycombinator.com/"
+    if any(w in t for w in ("wikipedia", "wiki", "directed", "director", "founded", "founder", "born", "university", "president", "capital", "history", "who is", "who was", "film", "movie", "album", "country", "ceo")):
         return PRESETS["wikipedia"][1]
-    if preset in PRESETS:
-        return PRESETS[preset][1]
-    return PRESETS["wikipedia"][1]
+    return None
 
 
 async def main():
