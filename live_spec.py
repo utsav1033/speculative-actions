@@ -125,7 +125,7 @@ def prompt_for(task, obs, role, history=()):
            if role == "guess" else "Decide the best next action. Choose done only when the page text above already contains the answer.")
     return (f"You are a browser agent. Task: {task}\nCurrent page: {obs['title']} ({obs['url']}){hist}\n"
             f"Page text: {obs['text']}\nLinks:\n{links}\nSearch box available: {'yes' if obs['search'] else 'no'}\n"
-            f"Actions: click (give link number), search (give query; only if a search box is available), done (give answer).\n"
+            f"Actions: click (give link number), search (give query; only if a search box is available — use the shortest canonical name/title, 1-3 words), done (give answer).\n"
             f"{ask}\nUse only what is on this page: never answer from memory, and if a page failed to load, go back via a link or search.\n"
             f"Reply as JSON: action, link, query, answer, confidence, reason (a few words).")
 
@@ -227,10 +227,16 @@ class Live:
 
     async def shot(self, page, kind="frame", **extra):
         try:
-            img = await page.screenshot(type="jpeg", quality=50, timeout=3000)
+            img = await page.screenshot(type="jpeg", quality=50, timeout=6000, animations="disabled")
             self.emit(kind, img=base64.b64encode(img).decode(), url=page.url, **extra)
+            return True
         except Exception:
-            pass
+            return False
+
+    def emit_metrics(self, m):
+        hr = round(100 * m["hits"] / m["spec_steps"]) if m["spec_steps"] else None
+        self.emit("metrics", mode=m["mode"], hidden=m["hidden"], hit_rate=hr,
+                  hits=m["hits"], spec_steps=m["spec_steps"], wasted=m["wasted"], blocked=m["blocked"])
 
     async def goto(self, page, url):
         try:
@@ -280,6 +286,7 @@ class Live:
                         elif g.action != "done":
                             m["blocked"] += 1
                             self.emit("shadow", id=f"b{step}", state="BLOCKED", label=label, url="", reason=why)
+                            self.emit_metrics(m)
                             log(f"Guesser wanted {label}: BLOCKED ({why})", "block")
                     elif guess in done:
                         self.emit("guess_done", t=round(time.perf_counter() - s0, 2), label="error", conf=0, safe=False, pos=None)
@@ -305,12 +312,21 @@ class Live:
                 url, why = gate(a, obs)
                 if not url:
                     m["blocked"] += 1
+                    self.emit_metrics(m)
                     log(f"Agent's step BLOCKED: {why}. Stopping here.", "block")
                     m["outcome"] = "blocked"
                     await self.discard(shadow, m)
                     break
                 m["steps"] += 1
-                if shadow and norm(shadow["url"]) == norm(url):
+                matched = False
+                if shadow:
+                    if norm(shadow["url"]) == norm(url):
+                        matched = True
+                    elif shadow["task"].done() and not shadow["task"].cancelled():
+                        sp = shadow["task"].result()
+                        if sp and norm(sp.url) == norm(url):
+                            matched = True
+                if matched:
                     page = await shadow["task"]
                     if page:
                         m["hits"] += 1
@@ -319,7 +335,9 @@ class Live:
                         await self.close_ctx(old.context)
                         history.append(f"step {step}: {act_label} -> {main.url}")
                         self.emit("shadow", id=page.tab_id, state="COMMITTED", label=shadow["label"], url=page.url, load_s=page.load_s)
+                        await self.shot(main, "thumb", id=page.tab_id)
                         await self.shot(main)
+                        self.emit_metrics(m)
                         log(f"HIT: swapped in the preloaded shadow tab ({page.load_s:.1f}s page load hidden)", "hit")
                         continue
                 await self.discard(shadow, m)
@@ -371,6 +389,7 @@ class Live:
             await self.close_ctx(res.context)
         if count:
             m["wasted"] += 1
+            self.emit_metrics(m)
 
     async def stream(self, current):
         while True:                                                  # live view of the main tab
@@ -399,7 +418,7 @@ def describe(s, obs):
 # ---------------------------------------------------------------- server
 def app_for(live):
     app = web.Application()
-    app.router.add_get("/", lambda r: web.FileResponse(HERE / "live_spec.html"))
+    app.router.add_get("/", lambda r: web.FileResponse(HERE / "live_spec.html", headers={"Cache-Control": "no-store"}))
 
     sse_pad = (b":" + b" " * 4094 + b"\n") * 16 + b"\n"
 

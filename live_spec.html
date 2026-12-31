@@ -537,8 +537,9 @@ aside#rail {
   inset: 0;
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
   object-position: top center;
+  background: var(--paper);
 }
 #s-empty {
   position: absolute;
@@ -996,6 +997,16 @@ function updateShadowUI(c) {
     $("s-frame").src = "data:image/jpeg;base64," + c.img;
     $("s-frame").hidden = false;
     $("s-empty").style.display = "none";
+  } else {
+    $("s-frame").hidden = true;
+    $("s-empty").style.display = "flex";
+    $("s-empty-msg").textContent = st === "PRE-LOADING"
+      ? `Preloading ${c.label || "next page"} in background shadow tab…`
+      : st === "BLOCKED"
+        ? `Blocked by read-only safety gate (${c.reason || "unsafe action"}).`
+        : st === "DISCARDED"
+          ? `Discarded before load finished (${c.label || "miss"}).`
+          : `Loading shadow preview…`;
   }
   const card = $("spec-card"), pill = $("s-state"), foot = $("s-foot");
   card.className = "spec-card";
@@ -1028,6 +1039,15 @@ function updateShadowUI(c) {
   } else if (st === "DISCARDED") {
     foot.textContent = `✕ Discarded (${c.label}) — Agent chose a different action.`;
   }
+}
+
+function renderMetrics(m) {
+  if (m.mode === "spec") {
+    $("k-hidden").textContent = (m.hidden ?? 0).toFixed(1) + "s";
+    $("k-hit").textContent = m.hit_rate == null ? "–" : m.hit_rate + "%";
+    $("k-wasted").textContent = m.wasted ?? 0;
+  }
+  $("k-blocked").textContent = m.blocked ?? 0;
 }
 
 function renderPills() {
@@ -1078,6 +1098,7 @@ es.onmessage = ev => {
     case "run_start":
       running = e.mode; runStart = performance.now(); busy(true); cards.clear(); renderPills(); clearMarkers();
       $("swap-badge").classList.remove("show");
+      for (const k of ["k-hidden", "k-hit", "k-wasted", "k-blocked"]) $(k).textContent = "–";
       $("mode").textContent = e.mode === "spec" ? "speculative" : "normal";
       $("mode").className = "pill " + (e.mode === "spec" ? "live" : "normal-live");
       $("answer").style.display = "none";
@@ -1140,6 +1161,9 @@ es.onmessage = ev => {
       }
       break;
     }
+    case "metrics":
+      renderMetrics(e);
+      break;
     case "log":
       log(e.text, e.kind);
       break;
@@ -1152,12 +1176,7 @@ es.onmessage = ev => {
         else { $("s-state").textContent = "standby"; $("s-state").className = "pill"; }
       }
       $(e.mode === "spec" ? "w-spec" : "w-normal").textContent = e.total.toFixed(1) + "s";
-      if (e.mode === "spec") {
-        $("k-hidden").textContent = e.hidden.toFixed(1) + "s";
-        $("k-hit").textContent = e.hit_rate == null ? "–" : e.hit_rate + "%";
-        $("k-wasted").textContent = e.wasted;
-      }
-      $("k-blocked").textContent = e.blocked;
+      renderMetrics(e);
       $("answer").style.display = "block";
       $("answer").innerHTML = e.answer ? `<b>Answer</b>${esc(e.answer)}` : `<b>Stopped</b>${esc(e.outcome)}`;
       break;
