@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Live speculative actions</title>
+<style>
+:root{color-scheme:dark;--bg:#0d1016;--panel:#151a23;--line:#262d3a;--ink:#e8ebf2;--mute:#8d96a8;--blue:#5aa2e6;--red:#ff5a66;--gold:#f2c14e}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;display:flex;flex-direction:column}
+button{font:inherit;cursor:pointer;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:8px;min-height:40px;padding:0 14px}
+button:hover{border-color:var(--blue)}button:focus-visible,input:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+button.go{background:var(--blue);border-color:var(--blue);color:#0d1016;font-weight:700}
+button:disabled{opacity:.5;cursor:wait}
+#top{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 14px;border-bottom:1px solid var(--line)}
+#task{flex:1 1 380px;font:inherit;font-size:16px;min-height:42px;padding:0 12px;border-radius:8px;border:1px solid var(--line);background:#0a0d12;color:var(--ink)}
+.presets,.runs{display:flex;gap:6px;flex-wrap:wrap}
+#watch{display:flex;gap:14px;font-variant-numeric:tabular-nums;font-size:14px;color:var(--mute);margin-left:auto}
+#watch b{color:var(--ink);font-size:18px}#watch .saved b{color:var(--gold)}
+main{flex:1;display:grid;grid-template-columns:minmax(0,65fr) minmax(0,35fr);min-height:0}
+#left{display:flex;flex-direction:column;padding:12px;min-height:0}
+.browser{flex:1;display:flex;flex-direction:column;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#fff;min-height:0}
+.urlbar{display:flex;gap:8px;align-items:center;background:var(--panel);padding:8px 10px;border-bottom:1px solid var(--line);font-size:13px}
+.dots{display:flex;gap:5px}.dots i{width:10px;height:10px;border-radius:50%;background:var(--line);display:block}
+#url{flex:1;background:#0a0d12;border-radius:6px;padding:4px 10px;color:var(--mute);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#mode{font-size:12px;border-radius:5px;padding:2px 8px;background:var(--line)}
+.view{flex:1;position:relative;background:#f4f5f7;min-height:0}
+#frame{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;object-position:top}
+#empty{position:absolute;inset:0;display:grid;place-items:center;color:#667;font-size:15px;text-align:center;padding:20px}
+#answer{margin-top:10px;padding:10px 12px;border-radius:8px;background:var(--panel);border:1px solid var(--line);display:none}
+#answer b{color:var(--gold)}
+#right{border-left:1px solid var(--line);padding:12px;display:flex;flex-direction:column;gap:14px;overflow-y:auto;min-height:0}
+h2{font-size:14px;margin:0 0 8px;color:var(--mute);font-weight:600}
+.race{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px}
+.lane{margin-bottom:10px}.lane:last-child{margin-bottom:0}
+.lane .head{display:flex;justify-content:space-between;font-size:13px;margin-bottom:4px}
+.track{height:10px;background:#0a0d12;border-radius:5px;overflow:hidden}
+.fill{height:100%;width:0;border-radius:5px}
+#g-fill{background:var(--gold)}#a-fill{background:var(--blue)}
+.lane .what{font-size:12.5px;color:var(--mute);margin-top:3px;min-height:18px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#step{font-size:12px;color:var(--mute)}
+#shadows{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:8px;overflow:hidden;font-size:12px}
+.card .th{aspect-ratio:16/10;background:#0a0d12;display:grid;place-items:center;color:var(--mute)}
+.card img{width:100%;height:100%;object-fit:cover;object-position:top;display:block}
+.card p{margin:0;padding:6px 8px;display:flex;flex-direction:column;gap:3px}
+.card .lb{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.st{font-weight:700;font-size:11px;letter-spacing:.02em}
+.PRE-LOADING .st{color:var(--gold)}.READY .st{color:var(--blue)}.COMMITTED{border-color:var(--blue)}.COMMITTED .st{color:var(--blue)}
+.DISCARDED{opacity:.45}.DISCARDED .st{color:var(--mute)}.BLOCKED{border-color:var(--red)}.BLOCKED .st{color:var(--red)}
+#log{font-size:12.5px;display:flex;flex-direction:column;gap:3px;color:var(--mute)}
+#log .actor{color:var(--ink)}#log .hit{color:var(--blue);font-weight:600}#log .block{color:var(--red)}#log .spec{color:var(--gold)}
+#strip{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));border-top:1px solid var(--line)}
+.k{padding:10px 14px;border-right:1px solid var(--line)}.k:last-child{border-right:0}
+.k b{display:block;font-size:24px;line-height:1.1;font-variant-numeric:tabular-nums}.k span{font-size:12.5px;color:var(--mute)}
+#k-hidden{color:var(--gold)}
+#models{font-size:12px;color:var(--mute);padding:0 14px 8px}
+@media(max-width:900px){main{grid-template-columns:1fr}#right{border-left:0}.browser{min-height:55vh}#strip{grid-template-columns:repeat(2,minmax(0,1fr))}#watch{margin-left:0}}
+</style>
+</head>
+<body>
+<div id="top">
+  <input id="task" aria-label="Task" value="Find the director of Parasite (2019 film) and what university they attended.">
+  <div class="presets">
+    <button id="p-wikipedia" data-p="wikipedia">Wikipedia</button>
+    <button id="p-github" data-p="github">GitHub</button>
+    <button id="p-arxiv" data-p="arxiv">arXiv</button>
+  </div>
+  <div class="runs">
+    <button id="run-normal" data-m="normal">Normal</button>
+    <button id="run-spec" data-m="spec">Speculative</button>
+    <button id="run-compare" data-m="compare" class="go">Compare both</button>
+  </div>
+  <div id="watch">
+    <span>Normal <b id="w-normal">–</b></span>
+    <span>Speculative <b id="w-spec">–</b></span>
+    <span class="saved">Difference <b id="w-saved">–</b></span>
+  </div>
+</div>
+<div id="models"></div>
+<main>
+  <section id="left">
+    <div class="browser">
+      <div class="urlbar"><span class="dots"><i></i><i></i><i></i></span><span id="url">about:blank</span><span id="mode">idle</span></div>
+      <div class="view"><div id="empty">Pick a preset or type a task, then press Compare both.<br>Real pages from the agent's headless browser stream here.</div><img id="frame" alt="Agent browser" hidden></div>
+    </div>
+    <div id="answer"></div>
+  </section>
+  <section id="right">
+    <div>
+      <h2>Race <span id="step"></span></h2>
+      <div class="race">
+        <div class="lane" id="g-lane"><div class="head"><span>Fast Guesser</span><span id="g-t">–</span></div><div class="track"><div class="fill" id="g-fill"></div></div><div class="what" id="g-what"></div></div>
+        <div class="lane"><div class="head"><span>Smart Agent</span><span id="a-t">–</span></div><div class="track"><div class="fill" id="a-fill"></div></div><div class="what" id="a-what"></div></div>
+      </div>
+    </div>
+    <div><h2>Shadow tabs</h2><div id="shadows"></div></div>
+    <div><h2>Log</h2><div id="log"></div></div>
+  </section>
+</main>
+<div id="strip">
+  <div class="k"><b id="k-saved">–</b><span>Total difference (incl. Gemini variance)</span></div>
+  <div class="k"><b id="k-hidden">–</b><span>Saved by speculation: page-load time hidden</span></div>
+  <div class="k"><b id="k-hit">–</b><span>Hit rate</span></div>
+  <div class="k"><b id="k-wasted">–</b><span>Wasted tabs</span></div>
+  <div class="k"><b id="k-blocked">–</b><span>Unsafe actions blocked</span></div>
+</div>
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+let presets = {}, running = null, runStart = 0, race = null, cards = new Map(), totals = {};
+document.querySelectorAll("[data-p]").forEach(b => b.onclick = () => { if (presets[b.dataset.p]) $("task").value = presets[b.dataset.p]; });
+document.querySelectorAll("[data-m]").forEach(b => b.onclick = async () => {
+  const task = $("task").value.trim(); if (!task) return;
+  if (b.dataset.m === "compare") { totals = {}; for (const k of ["w-normal", "w-spec", "w-saved", "k-saved"]) $(k).textContent = "–"; }
+  const r = await fetch("/api/run", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({task, mode: b.dataset.m})});
+  if ((await r.json()).busy) log("Busy: a run is in progress.", "block");
+});
+function busy(on) { document.querySelectorAll("[data-m]").forEach(b => b.disabled = on); }
+function log(text, kind) { const d = document.createElement("div"); d.className = kind || ""; d.textContent = text; $("log").prepend(d); }
+function renderCards() {
+  $("shadows").innerHTML = [...cards.values()].slice(-6).reverse().map(c => `<div class="card ${esc(c.state.split(" ")[0])}">
+    <div class="th">${c.img ? `<img alt="" src="data:image/jpeg;base64,${c.img}">` : esc(c.state === "BLOCKED" ? "not opened" : "loading")}</div>
+    <p><span class="st">${esc(c.state)}</span><span class="lb" title="${esc(c.label)}">${esc(c.label)}</span></p></div>`).join("") || `<span style="color:var(--mute);font-size:13px">None yet</span>`;
+}
+function tick() {
+  if (running) $(running === "spec" ? "w-spec" : "w-normal").textContent = ((performance.now() - runStart) / 1000).toFixed(1) + "s";
+  if (race) {
+    const t = (performance.now() - race.t0) / 1000, w = s => Math.min(100, s / 8 * 100) + "%";
+    if (!race.g) $("g-fill").style.width = w(t);
+    if (!race.a) $("a-fill").style.width = w(t);
+  }
+  requestAnimationFrame(tick);
+}
+requestAnimationFrame(tick);
+const es = new EventSource("/events");
+es.onmessage = ev => {
+  const e = JSON.parse(ev.data);
+  switch (e.type) {
+    case "config": presets = e.presets; $("models").textContent = e.models; break;
+    case "run_start":
+      running = e.mode; runStart = performance.now(); busy(true); cards.clear(); renderCards();
+      $("mode").textContent = e.mode === "spec" ? "speculative" : "normal"; $("answer").style.display = "none";
+      log(`— ${e.mode === "spec" ? "Speculative" : "Normal"} run —`, "actor"); break;
+    case "frame":
+      $("frame").src = "data:image/jpeg;base64," + e.img; $("frame").hidden = false; $("empty").style.display = "none"; $("url").textContent = e.url; break;
+    case "race_start":
+      race = {t0: performance.now(), g: !e.spec, a: false};
+      $("step").textContent = "· step " + e.step; $("g-lane").style.opacity = e.spec ? 1 : .35;
+      for (const k of ["g-t", "a-t"]) $(k).textContent = "thinking…";
+      $("g-fill").style.width = "0"; $("a-fill").style.width = "0"; $("g-what").textContent = e.spec ? "" : "off in normal mode"; $("a-what").textContent = ""; break;
+    case "guess_done":
+      if (race) race.g = true;
+      $("g-t").textContent = e.t == null ? "dropped" : e.t.toFixed(1) + "s";
+      $("g-what").textContent = e.label + (e.conf ? ` · conf ${Number(e.conf).toFixed(2)}` : "") + (e.t != null && !e.safe && e.label !== "error" ? " · not opened" : ""); break;
+    case "agent_done":
+      if (race) race.a = true; $("a-t").textContent = e.t.toFixed(1) + "s"; $("a-what").textContent = e.label; break;
+    case "shadow": { const c = cards.get(e.id) || {}; Object.assign(c, {state: e.state, label: e.label}); cards.set(e.id, c); renderCards(); break; }
+    case "thumb": { const c = cards.get(e.id); if (c) { c.img = e.img; renderCards(); } break; }
+    case "log": log(e.text, e.kind); break;
+    case "run_end":
+      running = null; race = null; busy(false); totals[e.mode] = e.total;
+      $(e.mode === "spec" ? "w-spec" : "w-normal").textContent = e.total.toFixed(1) + "s";
+      if (e.mode === "spec") { $("k-hidden").textContent = e.hidden.toFixed(1) + "s"; $("k-hit").textContent = e.hit_rate == null ? "–" : e.hit_rate + "%"; $("k-wasted").textContent = e.wasted; }
+      $("k-blocked").textContent = e.blocked;
+      $("answer").style.display = "block";
+      $("answer").innerHTML = e.answer ? `<b>Answer:</b> ${esc(e.answer)}` : `<b>Stopped:</b> ${esc(e.outcome)}`; break;
+    case "compare": {
+      if (!e.ok) { $("w-saved").textContent = $("k-saved").textContent = "n/a"; log("Not compared: a run did not finish.", "block"); break; }
+      const d = e.normal - e.spec, pct = Math.round(100 * d / e.normal);
+      $("w-saved").textContent = $("k-saved").textContent = `${d.toFixed(1)}s (${pct}%)`; break;
+    }
+  }
+};
+}
+</script>
+</body>
+</html>

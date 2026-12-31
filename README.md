@@ -1,3 +1,65 @@
+# Live speculative actions on real websites (`live_spec.py`)
+
+A fast **Guesser** races a smart **Agent** at every step of a real browsing task on Wikipedia, GitHub and arXiv. You watch the agent's real headless browser in the dashboard.
+
+## Run it
+
+```bash
+pip install -r requirements.txt && playwright install chromium
+```
+```bash
+export GEMINI_API_KEY=your-key
+```
+```bash
+python live_spec.py
+```
+
+Open http://127.0.0.1:8000, click a preset (Wikipedia, GitHub or arXiv) or type a task, then press **Compare both**: a normal run, then a speculative run.
+
+- **Terminal check, no UI:** `python live_spec.py --run compare --preset wikipedia`
+- **Watch real Chrome windows too:** `python live_spec.py --headful`
+
+## How a step works
+
+1. Read the page: title, about 2,500 characters of main text, 30 numbered links, and the search box if there is one.
+2. Two Gemini calls start together. The **Guesser** (`gemini-3.5-flash-lite`, thinking `minimal`) predicts the next click or search. The **Agent** (same model, thinking `high`) decides the real next step.
+3. If the Guesser finishes first, a hardcoded read-only gate checks its action. Only links and GET search forms pass. Login, signup, checkout, payment, account, edit, delete or POST URLs are blocked. If it passes, the page preloads in a background shadow tab.
+4. When the Agent answers:
+   - **HIT** (same page): swap the preloaded tab in.
+   - **MISS:** close it and open the Agent's page.
+
+   A guess that arrives after the Agent is dropped. Every agent tab also aborts any non-GET request.
+
+The Agent may answer only from the page text, never from memory.
+
+## Settings
+
+| Variable | What it sets | Default |
+|---|---|---|
+| `GUESS_MODEL`, `AGENT_MODEL` | the two models | `gemini-3.5-flash-lite` |
+| `GUESS_THINKING`, `AGENT_THINKING` | thinking levels | `minimal`, `high` |
+| `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL` | any OpenAI-compatible API, such as DeepSeek | unset |
+
+With `LLM_BASE_URL` set, thinking levels don't apply. Gemini check on 2026-12-31: `3.5-flash-lite` worked at both levels. `3.5-flash` and `3.8-flash` timed out at `high`, and `3.8-flash` rejects `minimal`.
+
+## Measured on 2026-12-31 (one Compare each, from a cloud machine)
+
+| Task | Normal | Speculative | Hits | Page-load time hidden | Answer |
+|---|---|---|---|---|---|
+| Wikipedia: Parasite director and university | 18.8s | 5.3s | 1/2 | 0.4s | Bong Joon Ho, Yonsei University |
+| GitHub: MLX latest release | 25.5s | 16.8s | 1/1 | not yet measured | v0.33.0 |
+| arXiv: Speculative Actions paper | 16.0s | 17.5s | 2/2 | not yet measured | opened the top result's abstract |
+
+**Read this before quoting numbers.** The Guesser really does predict the next click: it got most steps right. But Gemini's response time swung from 0.6s to 9.7s per call, while pages loaded in 0.4–1.5s from this machine. The difference between a normal and a speculative total is mostly Gemini variance, which is why one arXiv run came out slower. The honest measure of what speculation saved is **page-load time hidden**, shown in the dashboard. It will be larger on a slower connection or heavier sites. Several runs also hit Gemini 503 "high demand" errors. A failed Guesser just means no preload for that step.
+
+## Notes
+
+- **Identity:** the browser identifies itself as `SpecActionsDemo/0.1 (... Playwright Chromium)`. Wikipedia rate-limits the default `HeadlessChrome` agent with 429 errors, and its policy asks automated clients to identify themselves.
+- **arXiv:** arXiv redirects slashless search URLs to plain http. The code retries with a trailing slash.
+- **GitHub:** the preset starts on GitHub's repository search page, because the logged-out home page has no plain search form.
+
+---
+
 # Speculative actions for a browser agent
 
 A small prototype of speculative execution for an agent loop, in the spirit of CPU branch prediction. Two loops race:
