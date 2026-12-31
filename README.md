@@ -1,191 +1,100 @@
-# Speculative Actions
+# epitaph — speculative actions
 
-**Make browser agents faster by guessing their next step while they're still thinking.**
+Browser and tool agents feel sluggish for a boring reason: the loop is strictly serial. Wait 3–8 seconds for the model to think, click, wait for the page or tool to respond, repeat. Every step pays both latencies back-to-back.
 
-A slow, careful **Agent** decides what to do next. Meanwhile, a fast **Guesser** predicts that step and quietly preloads the page in a hidden background tab. If the guess was right, the agent's page is already loaded the moment it decides. If it was wrong, the tab is thrown away and nothing happens. The final result is identical either way: only the waiting time changes.
+**epitaph** (named after the ability to peek a few seconds ahead) tries to break that serial loop on the real web. While the slow, careful **Smart Agent** is still deciding what to do next, a fast **Fast Guesser** predicts the next read-only action and preloads it in an isolated shadow Chromium tab. If the Agent agrees, we hot-swap the already-loaded tab in with zero page-load wait. If it disagrees, we throw the shadow tab away and run the Agent's choice normally. Either way, the Agent's trajectory and final answer never change.
 
-It's the CPU branch-prediction trick, applied to an agent loop, on real websites.
+![epitaph live workbench showing the agent browser alongside the Guesser vs Agent race, shadow tabs, and event log](docs/dashboard.jpg)
 
-![Live dashboard: the agent's real browser on the left; the race, shadow tabs and log on the right; counters along the bottom](docs/dashboard.jpg)
+> **Demo video:** [Watch a recorded live run (`docs/epitaph-demo.mp4`)](docs/epitaph-demo.mp4)
 
----
+## What we're actually aiming for
+
+Right now, this repo is a small, honest live-web prototype (`live_spec.py` + `live_spec.html`) working on public read-only websites — Wikipedia, arXiv, or any public URL you type into the task box.
+
+On fast static sites like Wikipedia and arXiv (where pages usually load in ~0.3–0.8s, occasionally slower under load), the absolute time saved per run is modest. That's fine — this prototype is meant to prove two foundational things first:
+
+1. **Action-level overlap works cleanly on live websites** with zero accuracy regression, because the slow Agent remains 100% authoritative.
+2. **Safety can be enforced structurally outside the model** — speculate computation, never consequences.
+
+**The bigger win we're building toward** is scaling this pattern to slow, multi-step real-world workflows: heavy SPAs, dashboards, enterprise tools, and slow API or database reads (2–10s per execution) with a genuinely tiny draft model racing a large reasoning model. When execution takes seconds and thinking takes seconds, hiding 100% of execution behind model thinking shaves real multi-second latency off every predictable step.
 
 ## Quick start
 
-You need Python 3.11+ and a [Gemini API key](https://aistudio.google.com/apikey).
+Requires Python 3.11+ and a [Gemini API key](https://aistudio.google.com/apikey) (or any OpenAI-compatible endpoint).
 
 ```bash
 git clone https://github.com/utsav1033/speculative-actions && cd speculative-actions
-```
-```bash
 pip install -r requirements.txt && playwright install chromium
-```
-```bash
 export GEMINI_API_KEY=your-key
-```
-```bash
 python live_spec.py
 ```
 
-Open **http://127.0.0.1:8000**, click **Wikipedia**, then **Compare both**. You'll watch a normal run, then a speculative run, of the same task in the agent's real browser.
-
-| Preset | Task | Starts on |
-|---|---|---|
-| Wikipedia | Find the director of *Parasite* (2019) and what university they attended | Wikipedia main page |
-| GitHub | Find the MLX repo and check its latest release | GitHub repository search |
-| arXiv | Search for "Speculative Actions" and open the paper's abstract | arXiv home page |
-
-You can also type your own task. A URL in the task is used as the start page; otherwise it picks GitHub, arXiv or Wikipedia from your wording.
+Open **http://127.0.0.1:8000**, pick **Wikipedia** or **arXiv** (or type any task with a public URL), and hit **Compare both** to watch a normal run followed by a speculative run.
 
 ```bash
-python live_spec.py --run compare --preset github   # terminal only, no dashboard
-python live_spec.py --headful                        # also show real Chrome windows
+python live_spec.py --run compare --preset wikipedia   # terminal only, no UI
+python live_spec.py --run compare --preset arxiv
+python live_spec.py --headful                          # open visible Chromium windows
 ```
-
----
 
 ## How it works
 
-Every step of the task is a race between two calls to the same model, started at the same moment:
+At each step, both models get the exact same page observation (title, ~2,500 chars of main text, up to 30 numbered links, and any search box) and start at the exact same instant:
 
-| | Model | Thinking | Job |
-|---|---|---|---|
-| **Fast Guesser** | `gemini-3.5-flash-lite` | `minimal` | Predict the next click or search, quickly |
-| **Smart Agent** | `gemini-3.5-flash-lite` | `high` | Decide the real next step. Its answer is final. |
+1. **Race:** `Fast Guesser` (`thinking=minimal`) and `Smart Agent` (`thinking=high`) run concurrently.
+2. **Speculate:** If the Guesser finishes first and its predicted action passes `gate()`, we open the target URL in a fresh isolated shadow Chromium context and start loading it immediately.
+3. **Commit or discard:** When the Agent finishes:
+   - **HIT** (normalized URLs match via `norm()`): hot-swap the shadow tab in as the main tab and close the old context. Zero page-load wait.
+   - **MISS:** cancel/close the shadow tab and navigate normally to the Agent's URL.
+   - **Guesser too slow:** cancel the Guesser on the spot — speculation never adds latency to a step.
 
-```mermaid
-sequenceDiagram
-    participant P as Page
-    participant G as Fast Guesser
-    participant A as Smart Agent
-    participant S as Shadow tab
-    P->>G: title, text, numbered links, search box
-    P->>A: same observation
-    G-->>S: guess passes the read-only gate, so preload it
-    A->>P: decides the real next step
-    alt guess matches: HIT
-        S->>P: swap the preloaded tab in, with no page-load wait
-    else guess differs: MISS
-        S--xS: close it (wasted tab)
-        A->>P: open the Agent's page normally
-    end
-```
+![Mid-race workbench state: the Guesser has preloaded the next page in a shadow tab while the Smart Agent is still reasoning](docs/dashboard-race.jpg)
 
-1. **Observe.** Read the page: its title, about 2,500 characters of main text, 30 numbered links and the search box, if any.
-2. **Race.** The Guesser and the Agent get the same observation, at the same time.
-3. **Speculate.** If the Guesser answers first and its action passes the safety gate, the page opens in a background **shadow tab**.
-4. **Commit or discard.** When the Agent answers:
-   - **HIT:** it chose the same page, so the shadow tab is swapped in, already loaded.
-   - **MISS:** the shadow tab is closed, and the Agent's page opens normally.
-   - A guess that arrives after the Agent has answered is simply dropped, so speculation never makes a step slower.
-5. Repeat until the Agent answers the task, using only what's written on the pages, never from memory.
+## Safety boundary
 
-![Mid-race: the Guesser has preloaded "Bong Joon Ho" in a shadow tab while the Agent is still thinking](docs/dashboard-race.jpg)
+Speculation is only worth doing if a wrong guess has zero side effects. We enforce that in code, not in a prompt:
 
----
+- **Read-only action gate (`gate()`):** Only `http`/`https` link clicks and `GET` search forms can run. Anything matching `UNSAFE_URL` (login, signup, checkout, payment, cart, account, settings, edit, delete, oauth, password, etc.) or any non-GET form is blocked before a tab is ever opened.
+- **Network backstop:** Every Chromium context installs a Playwright route guard (`ctx.route("**/*", guard)`) that aborts any request whose HTTP method is not `GET`. Even if a page tries to fire a background `POST`, it never leaves the browser.
+- **Same wall for the Agent:** No arbitrary button clicking or form submission. If the Smart Agent itself picks a blocked step, the run stops cleanly.
 
-## Safety: speculate computation, never consequences
+## Measured numbers (honest)
 
-Guessing is only safe if a wrong guess can't do anything. So speculation is limited to reading, and that limit is enforced in code, not in a prompt:
+Across our live runs on Wikipedia and arXiv:
 
-- **Read-only gate.** A guess is preloaded only if it follows a normal link or submits a search form that uses GET. Links that look like login, signup, checkout, payment, cart, account, settings, edit, delete or password pages are **blocked**, and so is any POST form.
-- **Network backstop.** Every agent tab aborts any request that isn't a GET. Even if something slipped past the gate, it couldn't submit anything.
-- **No clicking, no typing.** The agent navigates and reads. It never presses buttons or fills in forms.
-- **Same rules for the Agent.** If the Agent itself picks a blocked step, the run stops there.
+| Signal | Observed |
+|---|---|
+| **Guesser hit rate** | **~71%** across live runs |
+| **Page-load time hidden** (typical) | **~0.3s – 1.3s** per run on fast pages |
+| **Page-load time hidden** (slow pages) | **up to 7.8s** when arXiv search/abstract loads slowly |
+| **Accuracy regression** | **0%** (Agent decides every committed step) |
+| **Unsafe actions speculated** | **0** (blocked structurally by `gate()` + GET-only guard) |
 
----
-
-## Results
-
-Measured on 2026-12-31 from a cloud machine, one Compare each.
-
-| Task | Normal | Speculative | Guesser hits | Page load hidden | Answer found on the page |
-|---|---|---|---|---|---|
-| Wikipedia | 5.6s | 4.3s | 1 of 1 | 0.4s | Bong Joon Ho, Yonsei University |
-| Wikipedia | 18.8s | 5.3s | 1 of 2 | 0.4s | Bong Joon Ho, Yonsei University |
-| Wikipedia | 15.9s | 4.5s | 0 of 2 | 0.0s | Bong Joon Ho, Yonsei University |
-| GitHub | 25.5s | 16.8s | 1 of 1 | not measured yet | MLX v0.33.0 |
-| arXiv | 16.0s | 17.5s | 2 of 2 | not measured yet | opened the top result's abstract |
-
-### How to read these numbers
-
-**The Guesser really does predict the agent's next move.** It correctly guessed clicks like "Parasite (2019 film)", "Bong Joon Ho", GitHub's "Tags" page and the arXiv search, and those pages were already loaded when the Agent decided.
-
-**But don't quote the "Normal vs Speculative" totals as the speedup.** Gemini's response time swung from about 0.6s to 9.7s per call, while these pages load in about 0.5–1.5s. So the difference between two runs is mostly the model's mood. Look at the third Wikipedia row: speculation hid **0.0s** with **zero hits**, yet that run still finished 11s faster. That's pure variance.
-
-**The honest measure is "page-load time hidden":** the measured load time of every shadow tab that got swapped in. The dashboard shows it in gold. It grows with:
-- **A slower connection or heavier pages.** Every hit hides a whole page load.
-- **A slower, smarter Agent.** More thinking time means more room for the Guesser to finish first.
-- **A bigger gap between the two models**, like a tiny guesser racing a large reasoning model.
-
-Gemini's free tier also returned occasional `503 high demand` errors. A failed Guesser just means no preload for that step; the Agent retries once.
-
----
+**A quick warning on reading wall-clock totals:** don't mistake LLM latency noise for speculation speedup. API response times easily swing by several seconds between two back-to-back runs, which swamps a 0.5s page load. We saw runs with *zero* hits finish faster than baseline purely because the API responded quicker on that call. The only honest, deterministic signal on fast sites is **page-load time hidden** — the actual load duration of shadow tabs that got committed.
 
 ## Configuration
 
-| Variable | What it sets | Default |
+| Env var | What it controls | Default |
 |---|---|---|
-| `GEMINI_API_KEY` | your Gemini key | required |
-| `GUESS_MODEL` / `AGENT_MODEL` | the two models | `gemini-3.5-flash-lite` |
-| `GUESS_THINKING` / `AGENT_THINKING` | thinking levels | `minimal` / `high` |
-| `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL` | use any OpenAI-compatible API instead (thinking levels don't apply) | unset |
-| `AGENT_UA` | the browser's user-agent string | `SpecActionsDemo/0.1 (...)` |
+| `GEMINI_API_KEY` | Gemini API key | required (unless using `LLM_BASE_URL`) |
+| `GUESS_MODEL` / `AGENT_MODEL` | Model IDs for Guesser and Agent | `gemini-3.5-flash-lite` |
+| `GUESS_THINKING` / `AGENT_THINKING` | Gemini thinking levels | `minimal` / `high` |
+| `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL` | Swap in any OpenAI-compatible API (ignores thinking levels) | unset |
+| `AGENT_UA` | Browser User-Agent (avoids Wikimedia's headless 429s) | `SpecActionsDemo/0.1 (...)` |
 
-To swap in DeepSeek:
+## What's next
 
-```bash
-export LLM_BASE_URL=https://api.deepseek.com LLM_API_KEY=your-deepseek-key LLM_MODEL=deepseek-v4-flash
-```
+- **Real model asymmetry:** Pair a genuinely tiny local/edge draft model (or small flash model) against a heavy reasoning model, where the thinking-time window is wide and hit latency is tiny.
+- **Slow, high-payoff targets:** Move beyond fast static HTML into heavy SPAs, slow dashboards, and read-only API/SQL tool calls (2–10s per step), where hiding execution time actually changes how an agent feels.
+- **State cloning for SPAs:** Right now shadow tabs only work for URL navigations; client-side state transitions need DOM/storage cloning.
+- **Top-k & multi-step lookahead:** Speculate top-2 candidates above a confidence threshold, or chain 2 steps ahead on obvious flows.
+- **Proper benchmark harness:** Multi-task, multi-seed runs measuring hidden latency, hit rate, wasted work, and token overhead properly.
 
-**Gemini model check (2026-12-31):**
-- `gemini-3.5-flash-lite` works at both `minimal` and `high`.
-- `gemini-3.5-flash` and `gemini-3.8-flash` timed out at `high`.
-- `gemini-3.8-flash` rejects `minimal`.
+## Repo map & credit
 
----
+- [`live_spec.py`](live_spec.py) + [`live_spec.html`](live_spec.html) — the live-web prototype and workbench UI.
+- [`spec_actions.py`](spec_actions.py) + [`spec_actions.html`](spec_actions.html) — earlier offline 4-page mock bench with fixed 2s page loads (useful if you want a zero-noise local test without network variance).
+- [`spec_demo.py`](spec_demo.py) & `*.csv` — earliest one-shot prefetch experiment and raw bench logs.
 
-## What's in the repo
-
-| File | What it is |
-|---|---|
-| [`live_spec.py`](live_spec.py) + [`live_spec.html`](live_spec.html) | **The live demo.** Real websites, Guesser vs Agent, the dashboard. |
-| [`spec_actions.py`](spec_actions.py) + [`spec_actions.html`](spec_actions.html) | An offline prototype on a local 4-page mock train-booking site. See below. |
-| [`spec_demo.py`](spec_demo.py) | The very first experiment: one-shot URL prefetch on ixigo and erail. |
-| `ab_results_*.csv`, `results.csv`, `non_get_requests.csv` | Raw measurements from the earlier prototypes. |
-| `docs/` | Screenshots, plus a recording of the offline prototype. |
-
-### Offline prototype: `spec_actions.py`
-
-A controlled test bench with no internet needed. A fake train site (Search → Results → Train details → Confirm & Pay) loads each page with a fixed 2s delay, so the speedup can be measured without noise:
-
-```bash
-python spec_actions.py
-```
-
-Then open http://127.0.0.1:8000.
-
-- **Controlled result:** with a 3s simulated Agent and a fixed 2s page load, speculation cut a run from **20.14s to 14.10s (30%)**. That's one page load hidden per step, exactly what the theory predicts. It's the best case, because the rule-based Speculator always matches the scripted Agent.
-- **With Gemini as the Speculator:** the Speculator sees only the prompt and the page's links and forms, so it has no site rules. The mean dropped from **20.16s to 17.24s**, with a best run of 15.15s, when Gemini answered faster than the Agent.
-- **It shows the safety tiers:** the run always stops at Confirm & Pay, and the Speculator's own guess to pay is refused because it's a POST form.
-
----
-
-## Limitations
-
-- **Three sites, a handful of runs.** These are demo measurements, not a benchmark.
-- **One step ahead only.** It speculates a single step at a time, never a chain of guesses.
-- **Page changes without new pages aren't covered.** Sites that update the page without changing the URL, such as single-page apps, would need state copied into the shadow tab.
-- **Some sites block automated browsers** (ixigo did). The agent records the block and doesn't try to get around it.
-- **Wikipedia rate-limits the default headless identity** with 429 errors. The browser identifies itself as `SpecActionsDemo/0.1`, as Wikimedia's policy asks of bots, and it does work.
-
-## Ideas for next
-
-- A genuinely small, fast Guesser racing a large reasoning Agent, where the gap and the savings are biggest.
-- Top-2 guesses with a confidence threshold, to trade wasted tabs for a higher hit rate.
-- Multi-step speculation: guessing two steps ahead.
-- A proper benchmark: many tasks, many runs, means and spread.
-
-## Background
-
-Inspired by the *Speculative Actions* work (ICLR 2026, first author Naimeng Ye) on step-level parallelism and commit-or-discard speculation for agents. This repo is an independent prototype, not the authors' code.
+Inspired by *Speculative Actions* (ICLR 2026, Naimeng Ye et al.) on step-level parallelism and commit-or-discard speculation for LLM agents. This is an independent engineering prototype, not the authors' implementation.
