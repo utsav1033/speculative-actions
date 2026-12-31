@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>epitaph - spec actions</title>
-<meta name="description" content="Live speculative actions browser prototype racing a fast guesser against an authoritative reasoning agent with read-only shadow tabs.">
+<meta name="description" content="Live speculative actions browser prototype: Smart Agent main browser racing side by side with a Fast Guesser shadow browser.">
 <link rel="icon" href="data:,">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -22,9 +22,9 @@
   --ink-2: #4a4944;
   --mute: #76746c;
   --amber: #c25514;
-  --amber-soft: rgba(194, 85, 20, 0.10);
+  --amber-soft: rgba(194, 85, 20, 0.11);
   --green: #176b3a;
-  --green-soft: rgba(23, 107, 58, 0.10);
+  --green-soft: rgba(23, 107, 58, 0.11);
   --red: #b42318;
   --red-soft: rgba(180, 35, 24, 0.09);
   --sans: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
@@ -38,53 +38,31 @@ body {
   margin: 0;
   background: var(--bg);
   color: var(--ink);
-  font: 13.5px/1.45 var(--sans);
+  font: 13px/1.4 var(--sans);
   -webkit-font-smoothing: antialiased;
   display: flex;
   flex-direction: column;
 }
 
-/* ── Top prototype bar ─────────────────────────────────────────── */
+/* ── Header ─────────────────────────────────────────────────────── */
 header#hdr {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 8px 18px;
+  padding: 7px 16px;
   background: var(--surface);
   border-bottom: 1px solid var(--line);
   flex-shrink: 0;
 }
 
-.brand {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-}
+.brand { display: flex; align-items: baseline; gap: 8px; }
+.brand h1 { margin: 0; font-size: 13.5px; font-weight: 600; letter-spacing: -0.02em; }
+.brand .tag { font: 11px/1 var(--mono); color: var(--mute); }
 
-.brand h1 {
-  margin: 0;
-  font-size: 13.5px;
-  font-weight: 600;
-  letter-spacing: -0.02em;
-  color: var(--ink);
-}
-
-.brand .tag {
-  font: 11px/1 var(--mono);
-  color: var(--mute);
-  letter-spacing: 0.02em;
-}
-
-.meta-right {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  min-width: 0;
-}
-
+.meta-right { display: flex; align-items: center; gap: 12px; min-width: 0; }
 #models {
-  font: 11.5px/1.3 var(--mono);
+  font: 11px/1.3 var(--mono);
   color: var(--ink-2);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -94,31 +72,22 @@ header#hdr {
 .sse-dot {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   font: 11px/1 var(--mono);
   color: var(--mute);
   flex-shrink: 0;
 }
-
-.sse-dot i {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--line-strong);
-  display: block;
-  transition: background 180ms ease;
-}
-
+.sse-dot i { width: 6px; height: 6px; border-radius: 50%; background: var(--line-strong); display: block; }
 .sse-dot.on { color: var(--green); }
 .sse-dot.on i { background: var(--green); }
 
-/* ── Command bar ───────────────────────────────────────────────── */
+/* ── Command bar ────────────────────────────────────────────────── */
 #top {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
-  padding: 10px 18px;
+  gap: 8px;
+  padding: 8px 16px;
   background: var(--bg);
   border-bottom: 1px solid var(--line);
   flex-shrink: 0;
@@ -126,7 +95,6 @@ header#hdr {
 
 .presets, .runs {
   display: inline-flex;
-  align-items: center;
   border: 1px solid var(--line-strong);
   border-radius: 6px;
   overflow: hidden;
@@ -136,116 +104,74 @@ header#hdr {
 
 button {
   appearance: none;
-  font: 500 12.5px/1 var(--sans);
+  font: 500 12px/1 var(--sans);
   cursor: pointer;
   color: var(--ink-2);
   background: transparent;
   border: 0;
-  height: 34px;
-  padding: 0 12px;
+  height: 32px;
+  padding: 0 11px;
   transition: background 120ms ease, color 120ms ease;
   white-space: nowrap;
 }
-
-.presets button + button,
-.runs button + button {
-  border-left: 1px solid var(--line);
-}
-
-button:hover:not(:disabled) {
-  background: var(--well);
-  color: var(--ink);
-}
-
-button:focus-visible,
-input:focus-visible {
-  outline: 2px solid var(--ink);
-  outline-offset: -2px;
-}
-
-.presets button.active {
-  background: var(--ink);
-  color: var(--paper);
-}
-
-button.go {
-  background: var(--ink);
-  color: var(--paper);
-  font-weight: 500;
-  padding: 0 14px;
-}
-
-button.go:hover:not(:disabled) {
-  background: #2b2a27;
-  color: var(--paper);
-}
-
-button:disabled {
-  opacity: 0.42;
-  cursor: wait;
-}
+.presets button + button, .runs button + button { border-left: 1px solid var(--line); }
+button:hover:not(:disabled) { background: var(--well); color: var(--ink); }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+.presets button.active { background: var(--ink); color: var(--paper); }
+button.go { background: var(--ink); color: var(--paper); padding: 0 13px; }
+button.go:hover:not(:disabled) { background: #2b2a27; color: var(--paper); }
+button:disabled { opacity: 0.42; cursor: wait; }
 
 #task {
-  flex: 1 1 320px;
-  height: 34px;
-  padding: 0 12px;
+  flex: 1 1 300px;
+  height: 32px;
+  padding: 0 11px;
   border-radius: 6px;
   border: 1px solid var(--line-strong);
   background: var(--paper);
   color: var(--ink);
-  font: 13.5px/1 var(--sans);
-  transition: border-color 120ms ease;
+  font: 13px/1 var(--sans);
 }
-
-#task:hover { border-color: rgba(22, 22, 20, 0.36); }
 #task:focus { border-color: var(--ink); outline: none; }
 
 #watch {
   display: flex;
   align-items: baseline;
-  gap: 16px;
+  gap: 14px;
   margin-left: auto;
-  padding-left: 8px;
   font-variant-numeric: tabular-nums;
 }
-
 #watch span {
   display: flex;
   align-items: baseline;
-  gap: 6px;
-  font: 11px/1 var(--mono);
+  gap: 5px;
+  font: 10.5px/1 var(--mono);
   text-transform: uppercase;
   letter-spacing: 0.04em;
   color: var(--mute);
 }
-
-#watch b {
-  font: 600 15px/1 var(--mono);
-  color: var(--ink);
-  text-transform: none;
-  letter-spacing: -0.02em;
-}
-
+#watch b { font: 600 14px/1 var(--mono); color: var(--ink); text-transform: none; }
 #watch .saved b { color: var(--amber); }
 
-/* ── Main split workbench ──────────────────────────────────────── */
+/* ── Main Dual-Browser Stage + Bottom Telemetry ─────────────────── */
 main {
   flex: 1;
-  display: grid;
-  grid-template-columns: minmax(0, 64fr) minmax(320px, 36fr);
-  min-height: 0;
-}
-
-#left {
   display: flex;
   flex-direction: column;
-  padding: 14px 18px;
-  gap: 10px;
   min-height: 0;
+  padding: 10px 16px 8px;
+  gap: 8px;
+}
+
+.stage {
+  flex: 1 1 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 28px minmax(0, 1fr);
+  gap: 0;
+  min-height: 240px;
 }
 
 .browser {
-  flex: 1;
   display: flex;
   flex-direction: column;
   background: var(--paper);
@@ -253,63 +179,85 @@ main {
   border-radius: 6px;
   overflow: hidden;
   min-height: 0;
+  transition: opacity 180ms ease, border-color 180ms ease;
 }
 
-.urlbar {
+.browser.shadow-off { opacity: 0.52; }
+.browser.hit-flash { border-color: var(--green); }
+.browser.ready-flash { border-color: var(--amber); }
+.browser.block-flash { border-color: var(--red); }
+
+.agent-bar {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 7px 12px;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
   background: var(--surface);
   border-bottom: 1px solid var(--line);
   flex-shrink: 0;
 }
 
-.dots {
+.agent-id {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: 600 11px/1 var(--mono);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--ink);
+}
+
+.agent-id .dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 2px;
+  display: inline-block;
+  flex-shrink: 0;
+}
+.agent-id .dot.a { background: var(--ink); }
+.agent-id .dot.g { background: var(--amber); }
+
+.agent-sub {
+  font: 400 10.5px/1 var(--mono);
+  color: var(--mute);
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.pill {
+  font: 600 10.5px/1 var(--mono);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 3px 7px;
+  border-radius: 4px;
+  background: var(--well);
+  color: var(--mute);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.pill.live { background: var(--amber-soft); color: var(--amber); }
+.pill.normal-live { background: rgba(22, 22, 20, 0.08); color: var(--ink); }
+.pill.hit { background: var(--green-soft); color: var(--green); }
+.pill.block { background: var(--red-soft); color: var(--red); }
+
+.urlbar {
   display: flex;
-  gap: 5px;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px;
+  background: var(--paper);
+  border-bottom: 1px solid var(--line);
   flex-shrink: 0;
 }
 
-.dots i {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--line-strong);
-  display: block;
-}
-
-#url {
+#url, #s-url {
   flex: 1;
-  font: 12px/1.3 var(--mono);
+  font: 11px/1.3 var(--mono);
   color: var(--ink-2);
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-}
-
-#mode {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font: 500 11px/1 var(--mono);
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: var(--mute);
-  padding: 4px 8px;
-  border-radius: 4px;
-  background: var(--well);
-  flex-shrink: 0;
-}
-
-#mode.live {
-  background: var(--amber-soft);
-  color: var(--amber);
-}
-
-#mode.normal-live {
-  background: rgba(22, 22, 20, 0.08);
-  color: var(--ink);
 }
 
 .view {
@@ -317,9 +265,10 @@ main {
   position: relative;
   background: var(--paper);
   min-height: 0;
+  overflow: hidden;
 }
 
-#frame {
+#frame, #s-frame {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -329,80 +278,162 @@ main {
   background: var(--paper);
 }
 
-#empty {
+.empty-stage {
   position: absolute;
   inset: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  padding: 28px;
+  gap: 6px;
+  padding: 20px;
   text-align: center;
   background: var(--surface);
 }
-
-#empty .eyebrow {
-  font: 500 11px/1 var(--mono);
+.empty-stage .eyebrow {
+  font: 600 10.5px/1 var(--mono);
   text-transform: uppercase;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.07em;
   color: var(--mute);
 }
-
-#empty p {
+.empty-stage p {
   margin: 0;
-  max-width: 420px;
-  font-size: 13.5px;
+  max-width: 340px;
+  font-size: 12.5px;
   color: var(--ink-2);
 }
 
-#empty .hint {
-  font: 11.5px/1.4 var(--mono);
+.shadow-foot {
+  padding: 5px 10px;
+  background: var(--surface);
+  border-top: 1px solid var(--line);
+  font: 11px/1.3 var(--mono);
   color: var(--mute);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex-shrink: 0;
+}
+.shadow-foot.hit { background: var(--green-soft); color: var(--green); font-weight: 500; }
+.shadow-foot.ready { background: var(--amber-soft); color: var(--amber); font-weight: 500; }
+.shadow-foot.block { background: var(--red-soft); color: var(--red); font-weight: 500; }
+
+/* Center bridge between Main and Shadow browsers */
+.bridge {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  position: relative;
 }
 
+.bridge-badge {
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  font: 600 10px/1 var(--mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--mute);
+  padding: 6px 3px;
+  border-radius: 4px;
+  transition: color 150ms ease, background 150ms ease;
+  user-select: none;
+}
+.bridge-badge.ready { color: var(--amber); background: var(--amber-soft); }
+.bridge-badge.hit { color: var(--green); background: var(--green-soft); }
+.bridge-badge.block { color: var(--red); background: var(--red-soft); }
+
+/* ── Live Dual Agent Cursors on Main Viewport ───────────────────── */
+.acur {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  z-index: 20;
+  opacity: 0;
+  transform: translate3d(-40px, -40px, 0);
+  transition: transform 340ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease;
+}
+.acur.on { opacity: 1; }
+
+.acur svg {
+  display: block;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.32));
+}
+
+.acur .ctag {
+  position: absolute;
+  left: 16px;
+  top: 14px;
+  padding: 2px 6px;
+  border-radius: 3px;
+  font: 600 10px/1.2 var(--mono);
+  white-space: nowrap;
+  max-width: 190px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+}
+.acur.g .ctag { background: var(--amber); }
+.acur.a .ctag { background: var(--ink); }
+
+.acur .ring {
+  position: absolute;
+  left: -8px;
+  top: -8px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  opacity: 0;
+}
+.acur.g .ring { border: 2px solid var(--amber); }
+.acur.a .ring { border: 2px solid var(--ink); }
+.acur.pulse .ring { animation: curPulse 520ms ease-out; }
+
+@keyframes curPulse {
+  0% { transform: scale(0.4); opacity: 0.95; }
+  100% { transform: scale(2.1); opacity: 0; }
+}
+
+/* ── Answer Banner ──────────────────────────────────────────────── */
 #answer {
   display: none;
-  padding: 10px 14px;
+  padding: 7px 12px;
   background: var(--paper);
   border: 1px solid var(--line-strong);
   border-left: 3px solid var(--ink);
   border-radius: 4px;
-  font-size: 13.5px;
+  font-size: 12.5px;
   color: var(--ink);
   flex-shrink: 0;
 }
-
 #answer b {
-  font: 600 11px/1 var(--mono);
+  font: 600 10.5px/1 var(--mono);
   text-transform: uppercase;
   letter-spacing: 0.05em;
   color: var(--mute);
   margin-right: 8px;
 }
 
-/* ── Right telemetry column ────────────────────────────────────── */
-#right {
-  border-left: 1px solid var(--line);
-  background: var(--surface);
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  overflow-y: auto;
-}
-
-.pane {
-  padding: 14px 16px;
-  border-bottom: 1px solid var(--line);
+/* ── Lower Telemetry Row (Race + Shadow History + Log) ──────────── */
+.lower {
+  display: grid;
+  grid-template-columns: minmax(0, 44fr) minmax(0, 56fr);
+  gap: 10px;
+  height: 158px;
   flex-shrink: 0;
 }
 
-.pane.grow {
-  flex: 1;
-  border-bottom: 0;
+.panel {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 10px 12px;
   display: flex;
   flex-direction: column;
-  min-height: 150px;
+  min-height: 0;
 }
 
 .pane-head {
@@ -410,200 +441,106 @@ main {
   align-items: baseline;
   justify-content: space-between;
   gap: 8px;
-  margin-bottom: 10px;
+  margin-bottom: 8px;
+  flex-shrink: 0;
 }
-
 h2 {
   margin: 0;
-  font: 600 11px/1 var(--mono);
+  font: 600 10.5px/1 var(--mono);
   text-transform: uppercase;
   letter-spacing: 0.07em;
   color: var(--mute);
 }
+#step, #shadow-count { font: 10.5px/1 var(--mono); color: var(--mute); font-variant-numeric: tabular-nums; }
 
-#step, #shadow-count {
-  font: 11px/1 var(--mono);
-  color: var(--mute);
-  font-variant-numeric: tabular-nums;
-}
-
-/* Race tracks */
-.race {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.lane {
-  transition: opacity 160ms ease;
-}
-
-.lane .head {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  margin-bottom: 5px;
-}
-
-.lane .name {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12.5px;
-  font-weight: 500;
-  color: var(--ink);
-}
-
-.lane .sw {
-  width: 7px;
-  height: 7px;
-  border-radius: 2px;
-  display: inline-block;
-}
-
+.race { display: flex; flex-direction: column; gap: 8px; }
+.lane { transition: opacity 160ms ease; }
+.lane .head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 3px; }
+.lane .name { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 500; }
+.lane .sw { width: 7px; height: 7px; border-radius: 2px; display: inline-block; }
 .lane .sw.g { background: var(--amber); }
 .lane .sw.a { background: var(--ink); }
-
-.lane .time {
-  font: 500 12px/1 var(--mono);
-  font-variant-numeric: tabular-nums;
-  color: var(--ink-2);
-}
-
-.track {
-  height: 6px;
-  background: var(--well);
-  border-radius: 3px;
-  overflow: hidden;
-}
-
-.fill {
-  height: 100%;
-  width: 0;
-  border-radius: 3px;
-  will-change: width;
-}
-
+.lane .time { font: 500 11.5px/1 var(--mono); font-variant-numeric: tabular-nums; color: var(--ink-2); }
+.track { height: 6px; background: var(--well); border-radius: 3px; overflow: hidden; }
+.fill { height: 100%; width: 0; border-radius: 3px; will-change: width; }
 #g-fill { background: var(--amber); }
 #a-fill { background: var(--ink); }
-
 .lane .what {
-  font: 11.5px/1.35 var(--mono);
+  font: 11px/1.3 var(--mono);
   color: var(--mute);
-  margin-top: 5px;
-  min-height: 16px;
+  margin-top: 3px;
+  min-height: 15px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.scale {
-  display: flex;
-  justify-content: space-between;
-  font: 10px/1 var(--mono);
-  color: var(--mute);
-  opacity: 0.75;
-  margin-top: -2px;
+.right-lower {
+  display: grid;
+  grid-template-columns: minmax(0, 42fr) minmax(0, 58fr);
+  gap: 10px;
+  min-height: 0;
 }
 
-/* Shadow tabs */
 #shadows {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-}
-
-.empty-note {
-  font: 12px/1.4 var(--mono);
-  color: var(--mute);
-  grid-column: 1 / -1;
-}
-
-.card {
-  background: var(--paper);
-  border: 1px solid var(--line-strong);
-  border-radius: 5px;
-  overflow: hidden;
-  transition: opacity 160ms ease, border-color 160ms ease;
-  animation: cardIn 160ms ease-out;
-}
-
-@keyframes cardIn {
-  from { opacity: 0; transform: translateY(3px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-
-.card .th {
-  aspect-ratio: 16 / 10;
-  background: var(--well);
-  display: grid;
-  place-items: center;
-  font: 11px/1 var(--mono);
-  color: var(--mute);
-  border-bottom: 1px solid var(--line);
-}
-
-.card img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: top;
-  display: block;
-}
-
-.card p {
-  margin: 0;
-  padding: 6px 8px;
   display: flex;
   flex-direction: column;
-  gap: 3px;
-}
-
-.st {
-  font: 600 10px/1.1 var(--mono);
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-
-.card .lb {
-  font: 11.5px/1.3 var(--mono);
-  color: var(--ink-2);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.PRE-LOADING .st { color: var(--amber); }
-.READY .st { color: var(--ink); }
-.COMMITTED .st { color: var(--green); }
-.COMMITTED p { background: var(--green-soft); }
-.DISCARDED { opacity: 0.5; }
-.DISCARDED .st { color: var(--mute); }
-.BLOCKED .st { color: var(--red); }
-.BLOCKED p { background: var(--red-soft); }
-
-/* Trace log */
-#log {
-  font: 11.5px/1.55 var(--mono);
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  color: var(--mute);
+  gap: 5px;
   overflow-y: auto;
   min-height: 0;
 }
 
-#log div {
-  word-break: break-word;
-}
+.empty-note { font: 11px/1.4 var(--mono); color: var(--mute); }
 
+.card {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr);
+  background: var(--paper);
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+.card .th {
+  height: 36px;
+  background: var(--well);
+  display: grid;
+  place-items: center;
+  font: 9.5px/1 var(--mono);
+  color: var(--mute);
+  border-right: 1px solid var(--line);
+}
+.card img { width: 100%; height: 100%; object-fit: cover; object-position: top; display: block; }
+.card p { margin: 0; padding: 4px 7px; display: flex; flex-direction: column; justify-content: center; gap: 1px; }
+.st { font: 600 9.5px/1.1 var(--mono); letter-spacing: 0.04em; text-transform: uppercase; }
+.card .lb { font: 10.5px/1.25 var(--mono); color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.PRE-LOADING .st { color: var(--amber); }
+.READY .st { color: var(--amber); }
+.COMMITTED .st { color: var(--green); }
+.COMMITTED p { background: var(--green-soft); }
+.DISCARDED { opacity: 0.52; }
+.DISCARDED .st { color: var(--mute); }
+.BLOCKED .st { color: var(--red); }
+.BLOCKED p { background: var(--red-soft); }
+
+#log {
+  font: 11px/1.48 var(--mono);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  color: var(--mute);
+  overflow-y: auto;
+  min-height: 0;
+}
+#log div { word-break: break-word; }
 #log .actor { color: var(--ink); font-weight: 500; }
 #log .hit { color: var(--green); font-weight: 600; }
 #log .block { color: var(--red); font-weight: 500; }
 #log .spec { color: var(--amber); }
 #log .sys { color: var(--ink-2); }
 
-/* ── Bottom KPI instrumentation strip ──────────────────────────── */
+/* ── Bottom KPI Strip ───────────────────────────────────────────── */
 #strip {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -611,40 +548,20 @@ h2 {
   border-top: 1px solid var(--line);
   flex-shrink: 0;
 }
-
-.k {
-  padding: 10px 18px;
-  border-right: 1px solid var(--line);
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-
+.k { padding: 8px 16px; border-right: 1px solid var(--line); display: flex; flex-direction: column; gap: 2px; }
 .k:last-child { border-right: 0; }
-
-.k b {
-  font: 600 21px/1.15 var(--mono);
-  letter-spacing: -0.03em;
-  font-variant-numeric: tabular-nums;
-  color: var(--ink);
-}
-
-.k span {
-  font: 11px/1.3 var(--sans);
-  color: var(--mute);
-}
-
+.k b { font: 600 19px/1.15 var(--mono); letter-spacing: -0.03em; font-variant-numeric: tabular-nums; color: var(--ink); }
+.k span { font: 10.5px/1.25 var(--sans); color: var(--mute); }
 #k-hidden { color: var(--amber); }
 
-/* ── Responsive ────────────────────────────────────────────────── */
 @media (max-width: 960px) {
-  main { grid-template-columns: 1fr; }
-  #right { border-left: 0; border-top: 1px solid var(--line); overflow-y: visible; }
-  .browser { min-height: 52vh; }
+  .stage { grid-template-columns: 1fr; gap: 8px; }
+  .bridge { display: none; }
+  .browser { min-height: 280px; }
+  .lower, .right-lower { grid-template-columns: 1fr; height: auto; }
   #strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .k { border-bottom: 1px solid var(--line); }
-  #watch { margin-left: 0; padding-left: 0; }
-  header#hdr { flex-direction: column; align-items: flex-start; gap: 4px; }
+  #watch { margin-left: 0; }
 }
 </style>
 </head>
@@ -666,7 +583,7 @@ h2 {
     <button id="p-arxiv" data-p="arxiv">arXiv</button>
     <button id="p-github" data-p="github">GitHub</button>
   </div>
-  <input id="task" aria-label="Task" value="Find the director of Parasite (2019 film) and what university they attended.">
+  <input id="task" aria-label="Task" placeholder="Ask anything or include a URL — e.g. Find a paper on FlashAttention" value="Find the director of Parasite (2019 film) and what university they attended.">
   <div class="runs" role="group" aria-label="Run mode">
     <button id="run-normal" data-m="normal">Normal</button>
     <button id="run-spec" data-m="spec">Speculative</button>
@@ -680,35 +597,73 @@ h2 {
 </div>
 
 <main>
-  <section id="left">
-    <div class="browser">
+  <div class="stage">
+    <!-- LEFT: Smart Agent Main Browser -->
+    <section class="browser" id="main-box">
+      <div class="agent-bar">
+        <span class="agent-id"><i class="dot a"></i>Smart Agent <span class="agent-sub">· main tab (authoritative)</span></span>
+        <span class="pill" id="mode">idle</span>
+      </div>
       <div class="urlbar">
-        <span class="dots"><i></i><i></i><i></i></span>
         <span id="url">about:blank</span>
-        <span id="mode">idle</span>
       </div>
-      <div class="view">
-        <div id="empty">
-          <span class="eyebrow">Headless Chromium · Read-Only GET Gate</span>
-          <p>Choose a preset or enter any read-only web task with a URL, then press <strong>Compare both</strong>.</p>
-          <span class="hint">Guesser races Agent per step · shadow tabs preload in parallel · hot-swap on hit</span>
+      <div class="view" id="main-view">
+        <div class="empty-stage" id="empty">
+          <span class="eyebrow">Main Browser · Authoritative Agent</span>
+          <p>Pick a preset or type any task (mentions of "paper" go to arXiv; paste any public URL to start there), then press <strong>Speculative</strong> or <strong>Compare both</strong>.</p>
         </div>
-        <img id="frame" alt="Agent browser viewport" hidden>
+        <img id="frame" alt="Smart Agent main browser" hidden>
+        <!-- Real DOM-coordinate cursors for Guesser (amber) and Agent (ink) -->
+        <div class="acur g" id="cur-g">
+          <div class="ring"></div>
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none"><path d="M4.5 2.5L19.5 13.5L12.6 14.4L9.2 21.2L4.5 2.5Z" fill="#c25514" stroke="#ffffff" stroke-width="1.6" stroke-linejoin="round"/></svg>
+          <span class="ctag" id="cur-g-tag">Guesser</span>
+        </div>
+        <div class="acur a" id="cur-a">
+          <div class="ring"></div>
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none"><path d="M4.5 2.5L19.5 13.5L12.6 14.4L9.2 21.2L4.5 2.5Z" fill="#161614" stroke="#ffffff" stroke-width="1.6" stroke-linejoin="round"/></svg>
+          <span class="ctag" id="cur-a-tag">Agent</span>
+        </div>
       </div>
-    </div>
-    <div id="answer"></div>
-  </section>
+    </section>
 
-  <aside id="right">
-    <div class="pane">
+    <!-- CENTER: Parallel / Swap Bridge -->
+    <div class="bridge" aria-hidden="true">
+      <span class="bridge-badge" id="bridge-badge">parallel</span>
+    </div>
+
+    <!-- RIGHT: Fast Guesser Shadow Browser -->
+    <section class="browser" id="shadow-box">
+      <div class="agent-bar">
+        <span class="agent-id"><i class="dot g"></i>Fast Guesser <span class="agent-sub">· shadow tab (ahead)</span></span>
+        <span class="pill" id="s-state">standby</span>
+      </div>
+      <div class="urlbar">
+        <span id="s-url">waiting for speculative guess…</span>
+      </div>
+      <div class="view" id="shadow-view">
+        <div class="empty-stage" id="s-empty">
+          <span class="eyebrow">Shadow Browser · Preloading Ahead</span>
+          <p id="s-empty-msg">While the Smart Agent thinks on the left, the Fast Guesser predicts the next page and preloads it right here — then hot-swaps it left on a hit.</p>
+        </div>
+        <img id="s-frame" alt="Fast Guesser shadow browser" hidden>
+      </div>
+      <div class="shadow-foot" id="s-foot">Read-only GET gate active — unsafe links &amp; POST forms are never speculated.</div>
+    </section>
+  </div>
+
+  <div id="answer"></div>
+
+  <section class="lower">
+    <div class="panel">
       <div class="pane-head">
-        <h2>01 / Race</h2>
+        <h2>01 / Live Race</h2>
         <span id="step">idle</span>
       </div>
       <div class="race">
         <div class="lane" id="g-lane">
           <div class="head">
-            <span class="name"><i class="sw g"></i>Fast Guesser</span>
+            <span class="name"><i class="sw g"></i>Fast Guesser (minimal)</span>
             <span class="time" id="g-t">–</span>
           </div>
           <div class="track"><div class="fill" id="g-fill"></div></div>
@@ -716,31 +671,31 @@ h2 {
         </div>
         <div class="lane">
           <div class="head">
-            <span class="name"><i class="sw a"></i>Smart Agent</span>
+            <span class="name"><i class="sw a"></i>Smart Agent (high)</span>
             <span class="time" id="a-t">–</span>
           </div>
           <div class="track"><div class="fill" id="a-fill"></div></div>
           <div class="what" id="a-what"></div>
         </div>
-        <div class="scale"><span>0s</span><span>4s</span><span>8s+</span></div>
       </div>
     </div>
 
-    <div class="pane">
-      <div class="pane-head">
-        <h2>02 / Shadow Tabs</h2>
-        <span id="shadow-count">0</span>
+    <div class="right-lower">
+      <div class="panel">
+        <div class="pane-head">
+          <h2>02 / Shadow History</h2>
+          <span id="shadow-count">0</span>
+        </div>
+        <div id="shadows"><span class="empty-note">No shadow tabs yet.</span></div>
       </div>
-      <div id="shadows"><span class="empty-note">No shadow tabs opened yet.</span></div>
-    </div>
-
-    <div class="pane grow">
-      <div class="pane-head">
-        <h2>03 / Trace Log</h2>
+      <div class="panel">
+        <div class="pane-head">
+          <h2>03 / Trace Log</h2>
+        </div>
+        <div id="log"></div>
       </div>
-      <div id="log"></div>
     </div>
-  </aside>
+  </section>
 </main>
 
 <footer id="strip">
@@ -755,9 +710,10 @@ h2 {
 {
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-let presets = {}, running = null, runStart = 0, race = null, cards = new Map(), totals = {};
+let presets = {}, activePreset = "wikipedia", running = null, runStart = 0, race = null, cards = new Map(), totals = {}, activeShadowId = null;
 
 function markPreset(key) {
+  activePreset = key;
   document.querySelectorAll("[data-p]").forEach(b => b.classList.toggle("active", b.dataset.p === key));
 }
 
@@ -767,13 +723,17 @@ document.querySelectorAll("[data-p]").forEach(b => b.onclick = () => {
 });
 
 $("task").addEventListener("input", () => {
-  const val = $("task").value.trim();
-  const match = Object.keys(presets).find(k => presets[k] === val) || "";
-  markPreset(match);
+  const val = $("task").value.trim().toLowerCase();
+  const exact = Object.keys(presets).find(k => presets[k].toLowerCase() === val);
+  if (exact) return markPreset(exact);
+  if (/https?:\/\/\S+/.test(val)) return markPreset("");
+  if (/(arxiv|paper|preprint|abstract|research|citation)/.test(val)) return markPreset("arxiv");
+  if (/(github|repository|\brepo\b|pull request|latest release)/.test(val)) return markPreset("github");
+  if (/(wikipedia|\bwiki\b)/.test(val)) return markPreset("wikipedia");
 });
 
 $("task").addEventListener("keydown", ev => {
-  if (ev.key === "Enter" && !$("run-compare").disabled) $("run-compare").click();
+  if (ev.key === "Enter" && !$("run-spec").disabled) $("run-spec").click();
 });
 
 document.querySelectorAll("[data-m]").forEach(b => b.onclick = async () => {
@@ -782,18 +742,116 @@ document.querySelectorAll("[data-m]").forEach(b => b.onclick = async () => {
     totals = {};
     for (const k of ["w-normal", "w-spec", "w-saved", "k-saved", "k-hidden", "k-hit", "k-wasted", "k-blocked"]) $(k).textContent = "–";
   }
-  const r = await fetch("/api/run", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({task, mode: b.dataset.m})});
+  const r = await fetch("/api/run", {
+    method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({task, mode: b.dataset.m, preset: activePreset})
+  });
   if ((await r.json()).busy) log("Busy: a run is in progress.", "block");
 });
 
 function busy(on) { document.querySelectorAll("[data-m]").forEach(b => b.disabled = on); }
 function log(text, kind) { const d = document.createElement("div"); d.className = kind || ""; d.textContent = text; $("log").prepend(d); }
 
+function placeCursor(which, pos, label) {
+  const el = $(which === "g" ? "cur-g" : "cur-a");
+  const tag = $(which === "g" ? "cur-g-tag" : "cur-a-tag");
+  if (!pos || !Array.isArray(pos) || $("frame").hidden) { el.classList.remove("on"); return; }
+  const view = $("main-view");
+  const vw = view.clientWidth, vh = view.clientHeight;
+  if (!vw || !vh) return;
+  const scale = Math.min(vw / 1280, vh / 800);
+  const rw = 1280 * scale, rh = 800 * scale;
+  const ox = (vw - rw) / 2;
+  const px = ox + pos[0] * rw;
+  const py = pos[1] * rh;
+  tag.textContent = (which === "g" ? "Guesser: " : "Agent: ") + (label || "");
+  el.style.transform = `translate3d(${px - 4}px, ${py - 2}px, 0)`;
+  el.classList.add("on");
+  el.classList.remove("pulse");
+  void el.offsetWidth;
+  el.classList.add("pulse");
+}
+
+function clearCursors() {
+  $("cur-g").classList.remove("on", "pulse");
+  $("cur-a").classList.remove("on", "pulse");
+}
+
+function setBridge(text, cls) {
+  const b = $("bridge-badge");
+  b.textContent = text;
+  b.className = "bridge-badge" + (cls ? " " + cls : "");
+}
+
+function resetShadowStage(isNormal) {
+  activeShadowId = null;
+  $("shadow-box").className = "browser" + (isNormal ? " shadow-off" : "");
+  $("s-frame").hidden = true;
+  $("s-empty").style.display = "flex";
+  $("s-state").textContent = isNormal ? "off (normal)" : "racing…";
+  $("s-state").className = "pill";
+  $("s-url").textContent = isNormal ? "disabled in Normal mode" : "waiting for Fast Guesser…";
+  $("s-empty-msg").textContent = isNormal
+    ? "Shadow agent is turned off in Normal mode — Smart Agent runs alone on the left."
+    : "Fast Guesser is racing Smart Agent — the moment it predicts the next page, it preloads live right here.";
+  $("s-foot").textContent = isNormal
+    ? "Normal mode: sequential wait (think → navigate → think)."
+    : "Read-only GET gate active — unsafe links & POST forms are never speculated.";
+  $("s-foot").className = "shadow-foot";
+  setBridge(isNormal ? "normal" : "racing", "");
+}
+
+function updateShadowStage(c) {
+  if (!c) return;
+  const st = c.state || "";
+  $("s-state").textContent = st;
+  if (c.url) $("s-url").textContent = c.url;
+  if (c.img) {
+    $("s-frame").src = "data:image/jpeg;base64," + c.img;
+    $("s-frame").hidden = false;
+    $("s-empty").style.display = "none";
+  }
+  const box = $("shadow-box"), foot = $("s-foot"), pill = $("s-state");
+  box.className = "browser";
+  pill.className = "pill";
+  foot.className = "shadow-foot";
+
+  if (st === "PRE-LOADING") {
+    box.classList.add("ready-flash");
+    pill.classList.add("live");
+    foot.classList.add("ready");
+    foot.textContent = `Preloading ${c.label} while Smart Agent thinks…`;
+    setBridge("preloading", "ready");
+  } else if (st === "READY IN SHADOW") {
+    box.classList.add("ready-flash");
+    pill.classList.add("live");
+    foot.classList.add("ready");
+    foot.textContent = `Ready in ${c.load_s != null ? c.load_s.toFixed(1) + "s" : "shadow"} — waiting for Smart Agent to confirm…`;
+    setBridge("← ready to swap", "ready");
+  } else if (st === "COMMITTED") {
+    box.classList.add("hit-flash");
+    pill.classList.add("hit");
+    foot.classList.add("hit");
+    foot.textContent = `✓ HIT — Hot-swapped into Main Tab (${c.load_s != null ? c.load_s.toFixed(1) + "s page load hidden" : "instant"})`;
+    setBridge("✓ hot-swapped", "hit");
+  } else if (st === "BLOCKED") {
+    box.classList.add("block-flash");
+    pill.classList.add("block");
+    foot.classList.add("block");
+    foot.textContent = `⛔ Blocked by read-only safety gate (${c.reason || "unsafe action"})`;
+    setBridge("blocked", "block");
+  } else if (st === "DISCARDED") {
+    foot.textContent = `✕ MISS — Discarded shadow tab (${c.label}); Smart Agent chose a different step.`;
+    setBridge("discarded", "");
+  }
+}
+
 function renderCards() {
   $("shadow-count").textContent = cards.size;
   $("shadows").innerHTML = [...cards.values()].slice(-6).reverse().map(c => `<div class="card ${esc(c.state.split(" ")[0])}">
-    <div class="th">${c.img ? `<img alt="" src="data:image/jpeg;base64,${c.img}">` : esc(c.state === "BLOCKED" ? "not opened" : "loading…")}</div>
-    <p><span class="st">${esc(c.state)}</span><span class="lb" title="${esc(c.label)}">${esc(c.label)}</span></p></div>`).join("") || `<span class="empty-note">No shadow tabs opened yet.</span>`;
+    <div class="th">${c.img ? `<img alt="" src="data:image/jpeg;base64,${c.img}">` : esc(c.state === "BLOCKED" ? "blocked" : "loading")}</div>
+    <p><span class="st">${esc(c.state)}</span><span class="lb" title="${esc(c.label)}">${esc(c.label)}</span></p></div>`).join("") || `<span class="empty-note">No shadow tabs yet.</span>`;
 }
 
 function tick() {
@@ -818,10 +876,11 @@ es.onmessage = ev => {
       $("sse-txt").textContent = "live";
       break;
     case "run_start":
-      running = e.mode; runStart = performance.now(); busy(true); cards.clear(); renderCards();
+      running = e.mode; runStart = performance.now(); busy(true); cards.clear(); renderCards(); clearCursors();
       $("mode").textContent = e.mode === "spec" ? "speculative" : "normal";
-      $("mode").className = e.mode === "spec" ? "live" : "normal-live";
+      $("mode").className = "pill " + (e.mode === "spec" ? "live" : "normal-live");
       $("answer").style.display = "none";
+      resetShadowStage(e.mode !== "spec");
       log(`— ${e.mode === "spec" ? "Speculative" : "Normal"} run —`, "actor");
       break;
     case "frame":
@@ -832,33 +891,52 @@ es.onmessage = ev => {
       break;
     case "race_start":
       race = {t0: performance.now(), g: !e.spec, a: false};
+      clearCursors();
       $("step").textContent = "step " + e.step;
       $("g-lane").style.opacity = e.spec ? 1 : 0.35;
       for (const k of ["g-t", "a-t"]) $(k).textContent = "thinking…";
       $("g-fill").style.width = "0"; $("a-fill").style.width = "0";
-      $("g-what").textContent = e.spec ? "" : "off in normal mode";
-      $("a-what").textContent = "";
+      $("g-what").textContent = e.spec ? "racing Smart Agent…" : "off in normal mode";
+      $("a-what").textContent = "reasoning over page…";
+      $("mode").textContent = e.spec ? "thinking…" : "normal · thinking…";
+      if (e.spec) {
+        $("s-state").textContent = "racing…";
+        $("s-state").className = "pill live";
+        setBridge("racing", "");
+      }
       break;
     case "guess_done":
       if (race) race.g = true;
       $("g-t").textContent = e.t == null ? "dropped" : e.t.toFixed(1) + "s";
       $("g-what").textContent = e.label + (e.conf ? ` · conf ${Number(e.conf).toFixed(2)}` : "") + (e.t != null && !e.safe && e.label !== "error" ? " · not opened" : "");
+      if (e.pos) placeCursor("g", e.pos, e.label);
       break;
     case "agent_done":
       if (race) race.a = true;
       $("a-t").textContent = e.t.toFixed(1) + "s";
       $("a-what").textContent = e.label;
+      $("mode").textContent = e.label === "done" ? "done" : "decided";
+      if (e.pos) placeCursor("a", e.pos, e.label);
       break;
     case "shadow": {
       const c = cards.get(e.id) || {};
       Object.assign(c, {state: e.state, label: e.label});
+      if (e.url !== undefined) c.url = e.url;
+      if (e.load_s !== undefined) c.load_s = e.load_s;
+      if (e.reason !== undefined) c.reason = e.reason;
       cards.set(e.id, c);
+      activeShadowId = e.id;
+      updateShadowStage(c);
       renderCards();
       break;
     }
     case "thumb": {
       const c = cards.get(e.id);
-      if (c) { c.img = e.img; renderCards(); }
+      if (c) {
+        c.img = e.img;
+        if (activeShadowId === e.id) updateShadowStage(c);
+        renderCards();
+      }
       break;
     }
     case "log":
@@ -866,7 +944,12 @@ es.onmessage = ev => {
       break;
     case "run_end":
       running = null; race = null; busy(false); totals[e.mode] = e.total;
-      $("mode").className = "";
+      $("mode").className = "pill" + (e.outcome === "done" ? " hit" : "");
+      $("mode").textContent = e.outcome === "done" ? "done" : e.outcome;
+      if (e.mode === "spec") {
+        if (activeShadowId && cards.has(activeShadowId)) updateShadowStage(cards.get(activeShadowId));
+        else { $("s-state").textContent = "standby"; $("s-state").className = "pill"; setBridge("done", ""); }
+      }
       $(e.mode === "spec" ? "w-spec" : "w-normal").textContent = e.total.toFixed(1) + "s";
       if (e.mode === "spec") {
         $("k-hidden").textContent = e.hidden.toFixed(1) + "s";

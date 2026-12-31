@@ -77,6 +77,7 @@ def norm(url):
 # ---------------------------------------------------------------- page observation (read-only)
 OBSERVE_JS = r"""() => {
   const vis = e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== 'hidden'; };
+  const pos = e => { const r = e.getBoundingClientRect(); return [+(Math.min(0.98, Math.max(0.02, (r.left + r.width / 2) / (innerWidth || 1280)))).toFixed(3), +(Math.min(0.98, Math.max(0.02, (r.top + r.height / 2) / (innerHeight || 800)))).toFixed(3)]; };
   const seen = new Set(), links = [];
   const root = document.querySelector('main, [role=main], #content, article') || document.body;
   const pool = [...root.querySelectorAll('a[href]'), ...document.querySelectorAll('a[href]')];   // main content first
@@ -86,7 +87,7 @@ OBSERVE_JS = r"""() => {
     if (/results?\)?$|^\d+$/.test((a.innerText || '').trim())) continue;   // facet counters, page numbers
     const href = a.href.split('#')[0], text = (a.innerText || a.getAttribute('aria-label') || '').trim().replace(/\s+/g, ' ');
     if (!text || !href.startsWith('http') || href === location.href.split('#')[0] || seen.has(href)) continue;
-    seen.add(href); links.push({i: links.length, text: text.slice(0, 80), href});
+    seen.add(href); links.push({i: links.length, text: text.slice(0, 80), href, pos: pos(a)});
   }
   let search = null;
   for (const f of document.forms) {
@@ -94,7 +95,7 @@ OBSERVE_JS = r"""() => {
     if (!box) continue;
     const hidden = [...f.querySelectorAll('input[type=hidden]')].filter(h => h.name).map(h => [h.name, h.value]);
     const sel = [...f.querySelectorAll('select')].filter(s => s.name).map(s => [s.name, s.value]);
-    search = {action: f.action || location.href, method: (f.getAttribute('method') || 'get').toLowerCase(), field: box.name, hidden: hidden.concat(sel)};
+    search = {action: f.action || location.href, method: (f.getAttribute('method') || 'get').toLowerCase(), field: box.name, hidden: hidden.concat(sel), pos: pos(box)};
     break;
   }
   const main = document.querySelector('main, #content, #mw-content-text, article') || document.body;
@@ -241,21 +242,21 @@ class Live:
                         g = guess.result()
                         url, why = gate(g, obs) if g.action != "done" else (None, "guessed done")
                         label = describe(g, obs)
-                        self.emit("guess_done", t=round(time.perf_counter() - s0, 2), label=label, conf=g.confidence, safe=bool(url))
+                        self.emit("guess_done", t=round(time.perf_counter() - s0, 2), label=label, conf=g.confidence, safe=bool(url), pos=target_pos(g, obs))
                         if url:
                             m["spec_steps"] += 1
                             shadow = {"url": url, "label": label, "task": asyncio.create_task(self.preload(url, label))}
                             log(f"Guesser ({time.perf_counter() - s0:.1f}s): {label}, preloading in shadow tab", "spec")
                         elif g.action != "done":
                             m["blocked"] += 1
-                            self.emit("shadow", id=f"b{step}", state="BLOCKED", label=label)
+                            self.emit("shadow", id=f"b{step}", state="BLOCKED", label=label, url="", reason=why)
                             log(f"Guesser wanted {label}: BLOCKED ({why})", "block")
                     elif guess in done:
-                        self.emit("guess_done", t=round(time.perf_counter() - s0, 2), label="error", conf=0, safe=False)
+                        self.emit("guess_done", t=round(time.perf_counter() - s0, 2), label="error", conf=0, safe=False, pos=None)
                         log(f"Guesser failed: {str(guess.exception())[:90]}", "miss")
                     else:
                         guess.cancel()
-                        self.emit("guess_done", t=None, label="too slow, dropped", conf=0, safe=False)
+                        self.emit("guess_done", t=None, label="too slow, dropped", conf=0, safe=False, pos=None)
                         log("Agent answered before the Guesser: guess dropped", "miss")
                 try:
                     a = await agent
@@ -264,7 +265,7 @@ class Live:
                     m["outcome"] = "agent error"
                     await self.discard(shadow, m, count=False)
                     break
-                self.emit("agent_done", t=round(time.perf_counter() - s0, 2), label=describe(a, obs))
+                self.emit("agent_done", t=round(time.perf_counter() - s0, 2), label=describe(a, obs), pos=target_pos(a, obs))
                 log(f"Agent ({time.perf_counter() - s0:.1f}s): {describe(a, obs)}" + (f" ({a.reason})" if a.reason else ""), "actor")
                 if a.action == "done":
                     m["answer"], m["outcome"] = a.answer, "done"
@@ -285,7 +286,8 @@ class Live:
                         m["hidden"] = round(m["hidden"] + page.load_s, 2)
                         old, main = main, page
                         await self.close_ctx(old.context)
-                        self.emit("shadow", id=page.tab_id, state="COMMITTED", label=shadow["label"])
+                        self.emit("shadow", id=page.tab_id, state="COMMITTED", label=shadow["label"], url=page.url, load_s=page.load_s)
+                        await self.shot(main)
                         log(f"HIT: swapped in the preloaded shadow tab ({page.load_s:.1f}s page load hidden)", "hit")
                         continue
                 await self.discard(shadow, m)
@@ -308,20 +310,20 @@ class Live:
 
     async def preload(self, url, label):
         page = await self.tab()
-        self.emit("shadow", id=page.tab_id, state="PRE-LOADING", label=label)
+        self.emit("shadow", id=page.tab_id, state="PRE-LOADING", label=label, url=url)
         try:
             t = time.perf_counter()
             await self.goto(page, url)
             page.load_s = round(time.perf_counter() - t, 2)          # load time a hit hides from the user
-            self.emit("shadow", id=page.tab_id, state="READY IN SHADOW", label=label)
+            self.emit("shadow", id=page.tab_id, state="READY IN SHADOW", label=label, url=page.url, load_s=page.load_s)
             await self.shot(page, "thumb", id=page.tab_id)
             return page
         except asyncio.CancelledError:                               # a miss while still loading
-            self.emit("shadow", id=page.tab_id, state="DISCARDED", label=label)
+            self.emit("shadow", id=page.tab_id, state="DISCARDED", label=label, url=url)
             await self.close_ctx(page.context)
             raise
         except Exception:
-            self.emit("shadow", id=page.tab_id, state="DISCARDED", label=label + " (failed)")
+            self.emit("shadow", id=page.tab_id, state="DISCARDED", label=label + " (failed)", url=url)
             await self.close_ctx(page.context)
             return None
 
@@ -332,7 +334,7 @@ class Live:
         t.cancel()
         res = (await asyncio.gather(t, return_exceptions=True))[0]
         if res and not isinstance(res, BaseException):
-            self.emit("shadow", id=res.tab_id, state="DISCARDED", label=shadow["label"])
+            self.emit("shadow", id=res.tab_id, state="DISCARDED", label=shadow["label"], url=res.url)
             await self.close_ctx(res.context)
         if count:
             m["wasted"] += 1
@@ -341,6 +343,15 @@ class Live:
         while True:                                                  # live view of the main tab
             await self.shot(current())
             await asyncio.sleep(0.6)
+
+
+def target_pos(s, obs):
+    if s.action == "click":
+        link = next((l for l in obs["links"] if l["i"] == s.link), None)
+        return link.get("pos") if link else None
+    if s.action == "search" and obs.get("search"):
+        return obs["search"].get("pos")
+    return None
 
 
 def describe(s, obs):
@@ -385,8 +396,8 @@ def app_for(live):
         if live.lock.locked():
             return web.json_response({"busy": True})
         task = body.get("task", "").strip()
-        preset = next((k for k, v in PRESETS.items() if v[0] == task), None) or body.get("preset")
-        start = PRESETS[preset][1] if preset in PRESETS else start_for(task)
+        exact = next((k for k, v in PRESETS.items() if v[0] == task), None)
+        start = PRESETS[exact][1] if exact else start_for(task, body.get("preset"))
 
         async def go():
             try:
@@ -410,12 +421,20 @@ def app_for(live):
     return app
 
 
-def start_for(task):
-    """Custom tasks: a URL in the task wins, else pick the obvious site, else Wikipedia."""
+def start_for(task, preset=None):
+    """Custom tasks: a URL in the task wins, else infer obvious site from wording, else active preset, else Wikipedia."""
     if m := re.search(r"https?://\S+", task):
         return m[0]
     t = task.lower()
-    return PRESETS["github"][1] if "github" in t else PRESETS["arxiv"][1] if "arxiv" in t else PRESETS["wikipedia"][1]
+    if any(w in t for w in ("arxiv", "paper", "preprint", "abstract", "research", "citation")):
+        return PRESETS["arxiv"][1]
+    if any(w in t for w in ("github", "repository", "repo", "pull request", "latest release")):
+        return "https://github.com/"
+    if any(w in t for w in ("wikipedia", "wiki")):
+        return PRESETS["wikipedia"][1]
+    if preset in PRESETS:
+        return PRESETS[preset][1]
+    return PRESETS["wikipedia"][1]
 
 
 async def main():
