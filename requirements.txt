@@ -1,0 +1,4 @@
+playwright>=1.63
+aiohttp>=3.9
+openai>=1.40
+google-genai>=3.0   # only for the older spec_demo.py

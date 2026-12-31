@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Speculative actions</title>
+<meta name="claude:search" content="A demo of speculative actions for a browser agent. You type a request in a chat box and a small browser panel shows shadow tabs being speculated, committed, discarded or blocked, with hit rate and time saved.">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0f1217);--ink:light-dark(#10131a,#e8eaf0);--mute:light-dark(#5b6170,#9aa1b2);
+--line:light-dark(#e3e5ea,#262b36);--panel:light-dark(#f4f6f9,#161a22);--blue:light-dark(#0b4f8a,#5aa2e6);--red:light-dark(#c1121f,#ff5a66)}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Schibsted Grotesk",system-ui,-apple-system,"Segoe UI",sans-serif;display:flex;flex-direction:column}
+header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;padding:12px 16px;border-bottom:1px solid var(--line)}
+h1{font-size:22px;line-height:1.05;margin:0 auto 0 0}
+.seg{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button,.btn{font:inherit;font-size:14px;min-height:40px;padding:0 14px;border:0;background:none;color:var(--ink);cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--blue);color:#fff}
+.btn{border:1px solid var(--blue);color:var(--blue);border-radius:8px;font-weight:600}
+button:focus-visible,textarea:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+main{flex:1;display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);min-height:0}
+#chat{display:flex;flex-direction:column;border-right:1px solid var(--line);min-height:0}
+#log{flex:1;overflow-y:auto;padding:14px 16px;display:flex;flex-direction:column;gap:6px}
+.m{font-size:13.5px;color:var(--mute)}.m.user{align-self:flex-end;background:var(--blue);color:#fff;padding:8px 12px;border-radius:12px 12px 2px 12px;font-size:15px;max-width:85%}
+.m.actor{color:var(--ink)}.m.hit{color:var(--blue);font-weight:600}.m.block{color:var(--red);font-weight:600}.m.spec{color:var(--blue)}
+#goal{padding:6px 16px;font-size:13px;color:var(--mute);border-top:1px solid var(--line);display:flex;flex-wrap:wrap;gap:6px}
+#goal span{background:var(--panel);border-radius:5px;padding:1px 7px}#goal span.on{color:var(--blue);font-weight:600}
+#box{display:flex;gap:8px;padding:12px 16px;border-top:1px solid var(--line)}
+textarea{flex:1;font:inherit;font-size:16px;resize:none;height:64px;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)}
+#side{overflow-y:auto;padding:14px 16px;display:flex;flex-direction:column;gap:14px;background:var(--panel)}
+.win{background:var(--bg);border:1px solid var(--line);border-radius:10px;overflow:hidden;position:sticky;top:-14px;z-index:2;box-shadow:0 6px 16px -12px #0006}
+.win .view{aspect-ratio:auto;height:min(32vh,280px)}.win .view img{object-fit:cover;object-position:top}
+.bar{display:flex;gap:8px;align-items:center;padding:6px 10px;border-bottom:1px solid var(--line);font-size:13px}
+.bar code{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--mute)}
+.view{position:relative;aspect-ratio:640/420;background:var(--panel)}
+.view img{width:100%;height:100%;object-fit:cover;display:block}
+.empty{position:absolute;inset:0;display:grid;place-items:center;color:var(--mute);font-size:14px;text-align:center;padding:16px}
+#stop{position:absolute;inset:auto 0 0 0;background:var(--red);color:#fff;padding:10px 12px;font-weight:600;display:none}
+.badge{font-size:12px;border-radius:5px;padding:1px 7px;border:1px solid currentColor;white-space:nowrap}
+.speculating,.ready{color:var(--blue)}.committed,.active{color:var(--blue);background:color-mix(in srgb,var(--blue) 14%,transparent)}
+.discarded,.replaced,.finished{color:var(--mute)}.blocked{color:var(--red);background:color-mix(in srgb,var(--red) 12%,transparent)}
+.loading{color:var(--mute)}
+h2{font-size:15px;margin:0 0 8px}
+#shadows{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.card{background:var(--bg);border:1px solid var(--line);border-radius:8px;overflow:hidden;font-size:12.5px}
+.card.discarded{opacity:.5}.card.blocked{border-color:var(--red)}
+.card .view{aspect-ratio:640/420}.card p{margin:0;padding:6px 8px;display:flex;flex-direction:column;gap:3px}
+.card b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.k{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px}
+.k strong{display:block;font-size:26px;line-height:1.1}.k span{font-size:12.5px;color:var(--mute)}
+#ab{font-size:14px;margin-top:8px}
+#tiers{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;font-size:13px}
+#tiers div{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+#tiers div:last-child{border-color:var(--red)}
+#ghost{min-height:30px;padding:0 18px 12px;font-size:14px;color:var(--mute);opacity:.75;font-style:italic;display:flex;gap:8px;align-items:center}
+#ghost.loading::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--blue);flex:none}
+@media(prefers-reduced-motion:no-preference){#ghost.loading::before{animation:pulse 1s infinite}@keyframes pulse{50%{opacity:.25}}}
+#ghost.ready{color:var(--blue)}
+.trail{display:flex;flex-wrap:wrap;gap:4px 6px;padding:6px 10px;font-size:13px;color:var(--mute);border-bottom:1px solid var(--line);min-height:32px}
+.trail span+span::before{content:"›";margin-right:6px;color:var(--line)}.trail span:last-child{color:var(--blue);font-weight:600}
+.hint{font-size:12.5px;color:var(--mute);margin:0}
+@media(max-width:820px){main{grid-template-columns:1fr}#chat{border-right:0;min-height:60vh}#metrics{grid-template-columns:repeat(2,minmax(0,1fr))}#tiers{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:no-preference){.card{transition:opacity .3s}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Speculative actions</h1>
+  <div class="seg" id="mode" role="group" aria-label="Mode">
+    <button id="mode-seq" data-v="seq" aria-pressed="false">Sequential</button>
+    <button id="mode-spec" data-v="spec" aria-pressed="true">Speculative</button>
+  </div>
+  <div class="seg" id="actor" role="group" aria-label="Actor">
+    <button id="actor-sim" data-v="sim" aria-pressed="true">Simulated Actor</button>
+    <button id="actor-llm" data-v="llm" aria-pressed="false">Live LLM</button>
+  </div>
+  <button class="btn" id="abbtn">Run A/B</button>
+</header>
+<main>
+  <section id="chat">
+    <div id="log"><div class="m">Type a request. The Speculator starts working while you type; Enter hands it to the Actor.</div></div>
+    <div id="goal"></div>
+    <div id="box"><textarea id="msg" aria-label="Message" placeholder="Try: search for trains from Surat to New Delhi, cheapest 3A"></textarea></div>
+    <div id="ghost" aria-live="polite">Start typing: the browser follows your words.</div>
+  </section>
+  <section id="side">
+    <div class="win">
+      <div class="bar"><span class="badge loading" id="mstate">idle</span><code id="murl">no browser yet</code></div>
+      <div class="trail" id="trail"><span>closed</span></div>
+      <div class="view" id="mview"><div class="empty">The agent's main tab appears here</div><div id="stop"></div></div>
+    </div>
+    <div><h2>Shadow tabs</h2><div id="shadows"><p class="hint">Speculated branches appear here: speculating, committed, discarded or blocked.</p></div></div>
+    <div><h2>Last run</h2>
+      <div id="metrics">
+        <div class="k"><strong id="k-hit">–</strong><span>Hit rate</span></div>
+        <div class="k"><strong id="k-time">–</strong><span id="k-time-l">Total time</span></div>
+        <div class="k"><strong id="k-wasted">–</strong><span>Wasted branches discarded</span></div>
+        <div class="k"><strong id="k-unsafe">–</strong><span>Unsafe actions blocked</span></div>
+      </div>
+      <div id="ab"></div>
+    </div>
+    <div><h2>Safety tiers (hardcoded)</h2><div id="tiers"></div></div>
+  </section>
+</main>
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const state = {mode: "spec", actor: "sim", tabs: new Map(), mainId: null, inAB: false};
+for (const g of ["mode", "actor"]) $(g).addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return;
+  state[g] = b.dataset.v;
+  for (const x of $(g).children) x.setAttribute("aria-pressed", x === b);
+});
+const post = (kind, body) => fetch("/api/" + kind, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+let timer;
+// Word by word: react right after a space or punctuation, otherwise once you pause.
+$("msg").addEventListener("input", () => {
+  const v = $("msg").value;
+  clearTimeout(timer);
+  timer = setTimeout(() => post("type", {text: v}), /[\s.,!?]$/.test(v) || !v ? 120 : 600);
+});
+$("msg").addEventListener("keydown", e => {
+  if (e.key !== "Enter" || e.shiftKey) return;
+  e.preventDefault();
+  const text = $("msg").value.trim(); if (!text) return;
+  say(text, "user");
+  post("run", {text, mode: state.mode, actor: state.actor});
+});
+$("abbtn").addEventListener("click", () => {
+  const text = $("msg").value.trim(); if (!text) return;
+  say(text + "  (A/B: sequential, then speculative)", "user");
+  state.inAB = true; $("ab").textContent = "A/B running…";
+  post("ab", {text, actor: state.actor});
+});
+function say(text, kind) {
+  const d = document.createElement("div");
+  d.className = "m " + (kind || ""); d.textContent = text;
+  $("log").append(d); $("log").scrollTop = $("log").scrollHeight;
+}
+function renderShadows() {
+  const list = [...state.tabs.values()].filter(t => t.role === "shadow" || t.wasShadow).slice(-8);
+  $("shadows").innerHTML = list.length ? list.map(t => `<div class="card ${esc(t.state)}">
+    <div class="view">${t.img ? `<img alt="" src="data:image/jpeg;base64,${t.img}">` : `<div class="empty">${t.state === "blocked" ? "not executed" : "loading…"}</div>`}</div>
+    <p><b title="${esc(t.label)}">${esc(t.label)}</b>
+    <span><span class="badge ${esc(t.state)}">${esc(t.state)}</span> ${t.conf != null ? "conf " + Number(t.conf).toFixed(2) : ""} · ${esc(t.tier || "")}</span></p></div>`).join("")
+    : `<p class="hint">No branches yet.</p>`;
+}
+function renderMain() {
+  const t = state.tabs.get(state.mainId); if (!t) return;
+  $("mstate").className = "badge " + t.state; $("mstate").textContent = t.state;
+  $("murl").textContent = t.url || "";
+  let img = $("mview").querySelector("img");
+  if (!t.img) { img?.remove(); if (!$("mview").querySelector(".empty")) $("mview").insertAdjacentHTML("afterbegin", '<div class="empty">loading…</div>'); return; }
+  if (!img) { $("mview").querySelector(".empty")?.remove(); img = document.createElement("img"); img.alt = "Agent main tab"; $("mview").prepend(img); }
+  img.src = "data:image/jpeg;base64," + t.img;
+}
+const es = new EventSource("/events");
+es.onmessage = ev => {
+  const e = JSON.parse(ev.data);
+  if (e.type === "config") {
+    const names = {read: "Read-only: speculate freely", isolated: "Isolated: shadow tab only", irreversible: "Irreversible: hard-blocked"};
+    $("tiers").innerHTML = Object.entries(e.tiers).map(([k, v]) => `<div><b>${names[k]}</b><br>${v.map(esc).join(", ")}</div>`).join("");
+  } else if (e.type === "tab") {
+    const t = state.tabs.get(e.id) || {};
+    Object.assign(t, e, {img: t.img, wasShadow: t.wasShadow || e.role === "shadow"});
+    state.tabs.set(e.id, t);
+    if (e.role === "main" && ["active", "committed", "loading"].includes(e.state)) state.mainId = e.id;
+    renderShadows(); renderMain();
+  } else if (e.type === "shot") {
+    const t = state.tabs.get(e.id); if (t) { t.img = e.img; renderShadows(); renderMain(); }
+  } else if (e.type === "log") say(e.text, e.kind);
+  else if (e.type === "ghost") {
+    $("ghost").textContent = e.text; $("ghost").className = e.state;
+    $("trail").innerHTML = (e.trail.length ? e.trail : ["closed"]).map(c => `<span>${esc(c)}</span>`).join("");
+  }
+  else if (e.type === "goal") {
+    const g = e.goal;
+    $("goal").innerHTML = [["from", g.from], ["to", g.to], ["date", g.date], ["class", g.cls], ["sort", g.sort], ["book", g.book ? "yes" : null]]
+      .map(([k, v]) => `<span class="${v ? "on" : ""}">${k}: ${esc(v || "–")}</span>`).join("");
+  } else if (e.type === "run_start") {
+    for (const [id, t] of state.tabs) if (!["speculating", "ready", "active"].includes(t.state)) state.tabs.delete(id);
+    $("stop").style.display = "none";
+    say(`${e.mode === "spec" ? "Speculative" : "Sequential"} run, ${e.actor === "sim" ? "simulated" : "live LLM"} Actor`, "actor");
+    renderShadows();
+  } else if (e.type === "blocked") {
+    $("stop").textContent = `Stopped: ${e.action} is irreversible. The agent hands back to you here.`;
+    $("stop").style.display = "block";
+  } else if (e.type === "ab") {
+    state.inAB = false;
+    $("ab").innerHTML = `<b>A/B:</b> sequential ${e.seq.toFixed(1)}s vs speculative ${e.spec.toFixed(1)}s, ${(e.seq - e.spec).toFixed(1)}s saved (${Math.round(100 * (e.seq - e.spec) / e.seq)}%).`;
+  } else if (e.type === "run_end") {
+    $("k-hit").textContent = e.hit_rate == null ? "n/a" : e.hit_rate + "%";
+    $("k-time").textContent = e.total.toFixed(1) + "s";
+    $("k-time-l").textContent = (e.mode === "spec" ? "Speculative" : "Sequential") + " total";
+    $("k-wasted").textContent = e.wasted;
+    $("k-unsafe").textContent = e.unsafe_blocked;
+    if (!state.inAB) $("ab").textContent = "Single run" + (e.mode === "spec" ? ", including tabs prefetched while you typed" : "") + ". Run A/B for a like-for-like comparison.";
+  }
+};
+}
+</script>
+</body>
+</html>

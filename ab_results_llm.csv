@@ -1,0 +1,3 @@
+run,mode,actor,total,steps,hits,hit_rate,wasted,gated,unsafe_blocked,outcome
+1,seq,llm,10.23,3,0,,0,0,1,stopped before confirm_pay
+2,spec,llm,9.67,3,2,67,3,0,2,stopped before confirm_pay
