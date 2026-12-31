@@ -1,0 +1,7 @@
+run,mode,actor,speculator,total,steps,hits,hit_rate,wasted,gated,unsafe_blocked,outcome
+1,seq,sim,llm,20.15,3,0,,0,0,1,stopped before confirm_pay
+2,spec,sim,llm,16.42,3,2,67,1,1,2,stopped before confirm_pay
+3,seq,sim,llm,20.17,3,0,,0,0,1,stopped before confirm_pay
+4,spec,sim,llm,20.15,3,0,0,1,1,1,stopped before confirm_pay
+5,seq,sim,llm,20.15,3,0,,0,0,1,stopped before confirm_pay
+6,spec,sim,llm,15.15,3,3,100,1,2,2,stopped before confirm_pay

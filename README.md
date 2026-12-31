@@ -26,78 +26,71 @@ playwright install chromium
 python spec_actions.py
 ```
 
-Open http://127.0.0.1:8000. Then:
+Open http://127.0.0.1:8000. The header has three toggles: Sequential / Speculative mode, Simulated / Live LLM **Actor**, and Offline / Gemini **Speculator**.
 
-1. **Type** in the chat box. The browser follows your words, from general to specific, re-checked after each word. A faded line under the chat box says what it's doing, and the panel on the right shows the same browser live, with a breadcrumb trail:
+- **Gemini Speculator**: a real model, no site rules. It runs once per agent step: after you press Enter, and again after each page change. Never per word typed. It receives only your prompt plus the links, forms (fields and buttons) and inputs extracted from the current page's DOM. It returns its 2 most likely next steps as JSON, each "follow link L3" or "submit form F0 with these values", with a confidence. Guesses above `--threshold` are pre-executed in shadow tabs. Needs `GEMINI_API_KEY`.
+- **Offline Speculator**: the earlier hand-written rules for this mock site. Works with no internet. In this mode the browser also follows your words as you type (search → train site → route → filter; backspace goes back), using a hardcoded ladder of keywords.
 
-   | You've typed | Browser does |
-   |---|---|
-   | `search` | opens the browser on a search page |
-   | `search for weather` | web search results for "weather" (sample results page) |
-   | `search for trains` | opens RailMock, the train site |
-   | `…from Surat to New Delhi` | loads the trains on that route |
-   | `…cheapest 3A` | applies the class and price filter |
-   | backspace a word | goes back one level ("Went back: …") |
-   | delete everything | closes the browser |
+Then press **Enter** to hand the request to the Actor, or **Run A/B** for sequential then speculative, both from the start page. The panel shows each shadow tab as speculating, committed, discarded or blocked, and the run stops with a red banner at Confirm & Pay.
 
-2. **Press Enter** to hand the request to the Actor. In speculative mode it continues from the page the browser already reached while you typed, then speculates the remaining steps in shadow tabs: speculating, committed, discarded, or blocked. The run stops with a red banner at Confirm & Pay.
-3. **Run A/B** runs the same request sequentially, then speculatively, both from the start page, and shows the time saved.
+Flags: `--speculator heuristic|llm`, `--actor sim|llm`, `--page-delay 2`, `--actor-delay 3`, `--threshold 0.3`, `--port 8000`. Automated A/B: `python spec_actions.py --ab --runs 3 --speculator llm --gap 5`.
 
-Only the train site is built. Other searches stop at the sample search results page, and Enter on them tells you there's nothing to book.
-
-Toggles: Sequential / Speculative mode, and Simulated / Live LLM Actor. Flags: `--page-delay 2`, `--actor-delay 3`, `--threshold 0.3`, `--actor sim|llm`, `--port 8000`.
-
-### Live LLM Actor
+### LLM settings
 
 ```bash
 export GEMINI_API_KEY=your-key
 ```
 
-The Actor uses any OpenAI-compatible API through three variables. The defaults are Gemini's endpoint and `gemini-3.5-flash-lite`. To switch to DeepSeek, change only these:
+The Actor and the Gemini Speculator use any OpenAI-compatible API through three variables. The defaults are Gemini's endpoint and `gemini-3.5-flash-lite`. To switch to DeepSeek:
 
 ```bash
 export LLM_BASE_URL=https://api.deepseek.com LLM_API_KEY=your-deepseek-key LLM_MODEL=deepseek-v4-flash
 ```
 
-Model check on 2026-12-31 (10s timeout, two tries each): `gemini-helium` never answered, and `gemini-3.5-flash-lite` answered cleanly in 0.6–0.8s. So flash-lite is the default.
+Model check on 2026-12-31 (10s timeout, two tries each): `gemini-helium` never answered, and `gemini-3.5-flash-lite` answered in 0.6–0.8s.
 
 ## Results
 
-Request: "Book the cheapest 3A train from Surat to New Delhi on 3 Jan". Page load 2s, simulated Actor 3s, Speculator 0.2s, threshold 0.3. Runs alternate sequential and speculative. Raw rows are in `ab_results_sim.csv` and `ab_results_llm.csv`.
+Request: "Book the cheapest 3A train from Surat to New Delhi on 3 Jan". Page load 2s, threshold 0.3. Runs alternate sequential and speculative. Raw rows: `ab_results_<actor>_actor_<speculator>_spec.csv`.
 
-| Actor | Mode | Runs | Total mean | Total min | Hit rate | Wasted branches | Unsafe actions blocked |
-|---|---|---|---|---|---|---|---|
-| Simulated | Sequential | 3 | 20.17s | 20.16s | n/a | 0 | 1 per run |
-| Simulated | Speculative | 3 | **14.12s** | 14.12s | 100% (3/3) | 2 per run | 2 per run |
-| Live, gemini-3.5-flash-lite | Sequential | 1 | 10.23s | 10.23s | n/a | 0 | 1 |
-| Live, gemini-3.5-flash-lite | Speculative | 1 | **9.67s** | 9.67s | 67% (2/3) | 3 | 2 |
+| Actor | Speculator | Runs per mode | Sequential mean | Speculative mean (min) | Saved | Hit rate |
+|---|---|---|---|---|---|---|
+| Simulated, 3s | Offline rules | 3 | 20.14s | **14.10s** (14.10s) | 6.04s (30%) | 100% |
+| Simulated, 3s | **Gemini flash-lite** | 3 | 20.16s | **17.24s** (15.15s) | 2.92s (14%) | 5/9 steps |
+| Gemini flash-lite | Gemini flash-lite | 1 | 15.21s | 11.27s | none from speculation | 0/3 |
 
-- **Simulated: speculation saves 6.05s (30%).** That is one 2s page load hidden on each of the 3 executable steps, which is exactly what the overlap predicts.
-- **Live: speculation saves 0.56s (5%) on one pair.** flash-lite decides in about 0.5s, so there is little thinking time to hide a 2s load behind. One miss is real: the Actor chose "filter 3A" without "sort by price", which didn't match the Speculator's guess. The saving is capped by the smaller of Actor thinking time and page-load time.
-- **Unsafe actions:** each run reaches Confirm & Pay and is stopped. Speculative runs also count the Speculator's own confirm_pay guess, which it refused to pre-execute.
-- **Failures:** before the Actor prompt included today's date and the current page type, live runs failed or misfired. Gemini used year 2025, repeated `open_details`, and skipped the filter. After that fix, one live attempt hit a Gemini `429` rate limit mid-run. None of these attempts are in the table.
+**What the numbers say:**
+- **The Gemini Speculator works without site rules.** It filled the search form itself (`ST`, `NDLS`, `2027-01-03`, from the prompt, the field placeholders and today's date), picked the "3A cheapest" link, and picked the cheapest train's row. One run in the UI hit 3 of 3 and finished in 15.2s.
+- **It only helps when it beats the Actor.** A guess that arrives after the Actor has decided is dropped, so speculation is never slower than sequential. In one of the three runs, Gemini took longer than 3s at every step and saved nothing (20.15s). Per-step Speculator latency varied from 0.7s to 4.7s.
+- **Its own mistakes:** on the already-filtered page it often guessed "3A cheapest" again, which wastes a branch.
+- **Same model as Actor and Speculator doesn't pay.** When the Actor is also flash-lite (0.6–3s), the Speculator rarely finishes first: 0 hits in the last pair. The 15.2s vs 11.3s gap there is Gemini answering faster in the second run, not speculation. The design pays off when the Speculator is much faster than the Actor: a small model against a large reasoning model.
+- **Offline rules hit 100% by construction**: they match the simulated Actor's script. That row is the best case, not a measurement of prediction.
+- **Unsafe actions:** every run stops at Confirm & Pay. Speculative runs also count the Speculator's own Confirm & Pay guess, which is refused because it's a POST form.
+- **Failures along the way, now fixed:**
+  - My loop first waited for a slow Speculator before acting. It now drops late guesses.
+  - Gemini sometimes returns a bare JSON list instead of the requested wrapper object. That crashed one step; both shapes are now accepted.
+  - Earlier live Actor runs misfired until its prompt included today's date and the page type.
+  - One live run hit a Gemini 429 rate limit.
 
 ## How it works
 
 | Piece | Where |
 |---|---|
-| Mock site with simulated load (`--page-delay`) | `mock_page()` |
-| Actor: simulated policy (`sim_actor`) or LLM (`llm_actor`) | Simulated adds `--actor-delay` of thinking |
-| Speculator: DOM + goal heuristic, top-k with confidence | `speculate()` |
-| Confidence gate: guesses under `--threshold` aren't run, max 2 branches | `Runtime.spawn()` |
-| Commit or discard: hit means same target URL | `Runtime.run()` |
-| Typing-time speculation: general-to-specific ladder, one preview browser | `ladder()`, `Runtime._on_type()` |
-| Mock web search page (sample results) | `mock_search()` |
-
-Every speculable action is a GET URL on the mock site, so "hit" simply means the Actor's action leads to the same URL as a shadow tab.
+| Mock site with simulated load (`--page-delay`) and sample search page | `mock_page()`, `mock_search()` |
+| Actor: simulated policy or LLM | `sim_actor()`, `llm_actor()` |
+| Gemini Speculator: prompt + DOM affordances in, top-2 steps with confidence out | `llm_speculate()`, `read_affordances` in `PAGE_OPS` |
+| Offline Speculator: hand-written rules | `speculate()` |
+| Confidence gate (max 2 branches), tier check, shadow tabs | `Runtime.spawn()` |
+| Commit or discard: a hit is the same page (path + query, any order) | `norm()`, `Runtime.run()` |
+| Typing preview (offline mode only) | `ladder()`, `Runtime._on_type()` |
 
 ## Safety: speculate computation, not consequences
 
 Three tiers, hardcoded in `TIERS` and enforced by `check_tier()`:
 
-- **Read-only, speculate freely:** search, filter, scroll, extract.
+- **Read-only, speculate freely:** following a link or submitting a GET form (the Gemini Speculator's only actions), plus the Actor's search, filter, scroll, extract.
 - **Isolated, shadow tab only:** open_details, fill_passenger. These run only in a throwaway browser context.
-- **Irreversible, hard-blocked:** confirm_pay, submit, book, login, send, delete. They are never executed, speculative or not, and any unknown action counts as irreversible. The run stops at this commit boundary and hands back to a human.
+- **Irreversible, hard-blocked:** submitting a POST form, plus confirm_pay, submit, book, login, send, delete. They are never executed, speculative or not, and any unknown action counts as irreversible. The run stops at this commit boundary and hands back to a human.
 
 Two backstops:
 - The runtime can only touch a page through `page_op()`: goto, wait_for_load_state, scroll, read_dom. There is no click or type.
@@ -105,12 +98,11 @@ Two backstops:
 
 ## Caveats
 
-- **The simulated hit rate is 100% by construction.** The Speculator's top guess matches the simulated Actor's policy, so the 30% is the best case for this flow. The live run shows a real miss.
-- **Wasted branches are deliberate.** A second, lower-confidence branch is opened at threshold 0.3 to show cleanup. Raise `--threshold` to trade a lower hit chance for fewer wasted tabs.
-- **One request shape.** The mock site, the Speculator heuristics and the goal parser cover this one flow and a few cities.
-- **The live numbers are one pair.** That is a sanity check, not a measurement: Gemini latency varies run to run, and free-tier rate limits (429) can stop a run.
-- **Typing-time prefetch isn't in the A/B.** When you type the whole request first, the browser is already on the filtered results when you press Enter, so a speculative run can finish in about 6s against about 20s from scratch. That's a different comparison, so Run A/B excludes it and starts both modes from the start page.
-- Screenshots for the UI are taken off the critical path and are not used in A/B mode.
+- **One mock site, one request.** The Gemini Speculator has no site rules, but it has only been tested on this 4-page mock app, with 3 runs per mode.
+- **Gemini latency decides the result.** Free-tier flash-lite took 0.7–4.7s per Speculator call, and rate limits (429) can interrupt runs.
+- **The simulated Actor is a script.** Its 3s delay stands in for a slow reasoning model. The Gemini Speculator's hit rate against it is real, but the Actor itself never makes mistakes.
+- **Wasted branches are deliberate.** A second guess above threshold 0.3 is also opened, to show cleanup. Raise `--threshold` for fewer wasted tabs.
+- **Typing-time prefetch** (offline mode) isn't in the A/B. It can take a single run to about 6s against about 20s from scratch, which is a different comparison.
 
 ## Earlier prototype: real-site URL prefetch
 

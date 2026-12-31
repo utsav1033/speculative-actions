@@ -12,7 +12,7 @@ discard and run the Actor's action normally. Final behaviour is identical; only 
 import argparse, asyncio, base64, csv, json, os, re, statistics, time
 from datetime import date, timedelta
 from pathlib import Path
-from urllib.parse import parse_qsl, urlencode, urlparse
+from urllib.parse import parse_qsl, urlencode, urljoin, urlparse
 
 from aiohttp import web
 from openai import AsyncOpenAI
@@ -28,9 +28,9 @@ LLM_MODEL = os.getenv("LLM_MODEL", "gemini-3.5-flash-lite")
 
 # ---------------------------------------------------------------- safety tiers (hardcoded)
 TIERS = {
-    "read": ["search", "filter", "scroll", "extract"],            # speculate freely
+    "read": ["search", "filter", "scroll", "extract", "follow_link", "submit_get_form"],   # speculate freely
     "isolated": ["open_details", "fill_passenger"],                # shadow tab only, never committed blindly
-    "irreversible": ["confirm_pay", "submit", "book", "login", "send", "delete"],   # hard-blocked
+    "irreversible": ["confirm_pay", "submit", "book", "login", "send", "delete", "submit_post_form"],   # hard-blocked
 }
 TIER_OF = {a: t for t, actions in TIERS.items() for a in actions}
 
@@ -56,6 +56,16 @@ PAGE_OPS = {   # the only things the runtime does to a page: navigate and read. 
     "read_dom": lambda p: p.evaluate("""() => ({url: location.href, path: location.pathname,
         rows: [...document.querySelectorAll('[data-train]')].map(r => ({...r.dataset, fare: +r.dataset.fare})),
         text: document.body.innerText.slice(0, 1200)})"""),
+    # Links, forms (with fields and buttons) and loose inputs: what a person could act on.
+    "read_affordances": lambda p: p.evaluate("""() => {
+        const inForm = e => !!e.closest('form');
+        return {url: location.href, title: document.title,
+          links: [...document.querySelectorAll('a[href]')].map((a, i) => ({id: 'L' + i, text: a.innerText.trim().replace(/\\s+/g, ' ').slice(0, 90), href: a.getAttribute('href')})),
+          forms: [...document.forms].map((f, i) => ({id: 'F' + i, method: (f.getAttribute('method') || 'get').toLowerCase(), action: f.getAttribute('action') || location.pathname,
+            fields: [...f.elements].filter(e => e.name).map(e => ({name: e.name, type: e.type, placeholder: e.placeholder || '', label: (e.labels?.[0]?.innerText || '').trim()})),
+            buttons: [...f.querySelectorAll('button, input[type=submit]')].map(b => (b.innerText || b.value).trim())})),
+          inputs: [...document.querySelectorAll('input, select, textarea')].filter(e => !inForm(e)).map(e => ({type: e.type, placeholder: e.placeholder || ''}))};
+    }"""),
 }
 
 
@@ -78,7 +88,7 @@ TRAINS = [  # no, name, dep, arr, minutes, fares by class
     ("12953", "August Kranti Raj", "18:05", "09:48", 943, {"3A": 2790, "2A": 3810, "1A": 4795}),
 ]
 CSS = """body{font:15px system-ui,sans-serif;margin:0;color:#10131a}header{background:#0b4f8a;color:#fff;padding:10px 16px;font-weight:700}
-main{padding:14px 16px}.row{display:flex;justify-content:space-between;border-bottom:1px solid #ddd;padding:8px 0}
+main{padding:14px 16px}.row{color:inherit;text-decoration:none;display:flex;justify-content:space-between;border-bottom:1px solid #ddd;padding:8px 0}
 .f a{margin-right:10px}.pay{background:#c1121f;color:#fff;border:0;padding:12px 18px;font-size:16px;border-radius:6px}"""
 
 
@@ -109,7 +119,9 @@ async def mock_page(request):
     if path == "/search":
         return mock_search(q["q"]) if q.get("q") else shell("Search the web", "<form action=/search><input name=q> <button>Search</button></form>", "MockSearch")
     if path in ("/app", "/app/"):
-        return shell("Search", "<form action=/app/results>From <input name=from> To <input name=to> Date <input name=date type=date> <button>Search</button></form>")
+        return shell("Search", "<form action=/app/results><label>From <input name=from placeholder='station code, e.g. ST'></label> "
+                     "<label>To <input name=to placeholder='station code, e.g. NDLS'></label> <label>Date <input name=date type=date></label> "
+                     "<button>Search trains</button></form><p>Stations: " + ", ".join(f"{v} ({k})" for k, v in STATIONS.items()) + "</p>")
     if path == "/app/results":
         cls, sort = q.get("cls"), q.get("sort")
         rows = [(t, cls if cls else min(t[5], key=t[5].get)) for t in TRAINS if not cls or cls in t[5]]
@@ -117,8 +129,9 @@ async def mock_page(request):
         rows.sort(key=key)
         base = urlencode({k: q[k] for k in ("from", "to", "date") if k in q})
         filters = "".join(f"<a href='/app/results?{base}&cls={c}&sort=price'>{c} cheapest</a>" for c in ("SL", "3A", "2A"))
-        items = "".join(f"<div class=row data-train={t[0]} data-name='{t[1]}' data-dep={t[2]} data-arr={t[3]} data-cls={c} data-fare={t[5][c]}>"
-                        f"<b>{t[0]} {t[1]}</b><span>{t[2]} → {t[3]}</span><span>{c} ₹{t[5][c]}</span></div>" for t, c in rows)
+        qs = request.query_string
+        items = "".join(f"<a class=row href='/app/train/{t[0]}?{qs}' data-train={t[0]} data-name='{t[1]}' data-dep={t[2]} data-arr={t[3]} data-cls={c} data-fare={t[5][c]}>"
+                        f"<b>{t[0]} {t[1]}</b><span>{t[2]} → {t[3]}</span><span>{c} ₹{t[5][c]}</span></a>" for t, c in rows)
         title = f"{STATIONS.get(q.get('from'), q.get('from'))} → {STATIONS.get(q.get('to'), q.get('to'))}, {q.get('date')}"
         return shell(title, f"<p class=f>Filters: {filters}</p><p>{len(rows)} trains{' · ' + cls if cls else ''}{' · sorted by ' + sort if sort else ''}</p>{items}")
     if path.startswith("/app/train/"):
@@ -201,6 +214,48 @@ def ladder(text):
     elif q and len(q) > 1:
         steps.append((f'"{q[:24]}"', f'Searching the web for "{q}"', f'Search results for "{q}"', f"{CFG.base}/search?{urlencode({'q': q})}"))
     return steps
+
+
+def norm(url):
+    """Same page = same path and same non-empty query parameters, in any order."""
+    u = urlparse(url)
+    return u.path.rstrip("/") + "?" + urlencode(sorted((k, v) for k, v in parse_qsl(u.query) if v))
+
+
+async def llm_speculate(llm, prompt, page):
+    """Gemini Speculator. Sees only the user's prompt and the page's links/forms/inputs. No site rules.
+
+    Returns [(label, action_type, url_or_None, confidence)], at most 2.
+    """
+    ask = (f"You predict the NEXT step a browser agent will take on the current page to fulfil a user request. "
+           f"Today is {date.today().isoformat()}.\nUser request: {prompt}\n"
+           f"Current page: {page['title']} ({urlparse(page['url']).path})\n"
+           f"Links: {json.dumps(page['links'])}\nForms: {json.dumps(page['forms'])}\nOther inputs: {json.dumps(page['inputs'])}\n"
+           "Give the 2 most likely next steps, best first, with confidence 0-1 (together at most 1). A step is "
+           '{"type": "link", "id": "L3"} or {"type": "form", "id": "F0", "values": {"field": "value"}} or {"type": "stop"} '
+           "if the request is already fulfilled on this page. "
+           'Reply only with JSON: {"predictions": [{"type": ..., "id": ..., "values": ..., "confidence": 0.0, "why": "few words"}]}')
+    reply = await llm.chat.completions.create(model=LLM_MODEL, messages=[{"role": "user", "content": ask}],
+                                              response_format={"type": "json_object"})
+    out = []
+    links = {l["id"]: l for l in page["links"]}
+    forms = {f["id"]: f for f in page["forms"]}
+    data = json.loads(reply.choices[0].message.content)
+    preds = data if isinstance(data, list) else data.get("predictions", [])   # models sometimes drop the wrapper
+    for pr in [p for p in preds if isinstance(p, dict)][:2]:
+        conf = float(pr.get("confidence") or 0)
+        if pr.get("type") == "link" and pr.get("id") in links:
+            l = links[pr["id"]]
+            out.append((f"{pr['id']} \"{l['text'][:40]}\"", "follow_link", urljoin(page["url"], l["href"]), conf))
+        elif pr.get("type") == "form" and pr.get("id") in forms:
+            f = forms[pr["id"]]
+            label = f"{pr['id']} {'/'.join(f['buttons']) or 'form'}"
+            if f["method"] != "get":                       # POST: irreversible by construction, never executed
+                out.append((label, "submit_post_form", None, conf))
+            else:
+                vals = {k: str(v) for k, v in (pr.get("values") or {}).items() if k in {x["name"] for x in f["fields"]}}
+                out.append((f"{label} {json.dumps(vals)}", "submit_get_form", urljoin(page["url"], f["action"]) + "?" + urlencode(vals), conf))
+    return out, reply.usage
 
 
 def filtered_as_wanted(goal, url):
@@ -385,11 +440,11 @@ class Runtime:
             pass                                             # superseded by a newer navigation
 
     # ---- one agent run
-    async def run(self, pw, text, mode, actor):
+    async def run(self, pw, text, mode, actor, speculator="heuristic"):
         async with self.lock:
             await self.ensure_browser(pw)
             goal, m = parse_goal(text), {"hits": 0, "steps": 0, "wasted": 0, "unsafe_blocked": 0, "gated": 0}
-            self.hub.emit("run_start", mode=mode, actor=actor, goal=goal)
+            self.hub.emit("run_start", mode=mode, actor=actor, speculator=speculator, goal=goal)
             t0 = time.perf_counter()
             log = lambda s, k="info": self.hub.emit("log", text=f"[{time.perf_counter() - t0:5.1f}s] {s}", kind=k)
             prev, nav, self.preview, self.depth = self.preview, self.nav, None, 0
@@ -414,7 +469,7 @@ class Runtime:
                 snap = await page_op(main.page, "read_dom")
                 branches = pending
                 pending = []
-                spec_task = asyncio.create_task(self.spawn(goal, snap, branches, m, log)) if mode == "spec" else None
+                spec_task = asyncio.create_task(self.spawn(goal, text, snap, main.page, branches, m, log, speculator)) if mode == "spec" else None
                 start = time.perf_counter()
                 try:
                     action, args = await (self.think(goal, text, snap) if actor == "sim" else llm_actor(self.llm, text, snap))
@@ -423,8 +478,11 @@ class Runtime:
                     outcome = "actor error"
                     break
                 finally:
+                    if spec_task and not spec_task.done():    # a guess that arrives after the Actor is useless
+                        spec_task.cancel()
+                        log("Speculator still thinking when the Actor answered: dropped", "miss")
                     if spec_task:
-                        await spec_task
+                        await asyncio.gather(spec_task, return_exceptions=True)
                 log(f"Actor ({time.perf_counter() - start:.1f}s): {action} {json.dumps(args)}", "actor")
                 if action == "done":
                     break
@@ -445,7 +503,7 @@ class Runtime:
                     log(f"Actor returned an unusable action: {action} {json.dumps(args)}", "block")
                     outcome = "actor error"
                     break
-                hit = next((b for b in branches if b.url == target), None)
+                hit = next((b for b in branches if norm(b.url) == norm(target)), None)
                 for b in branches:
                     if b is not hit:
                         m["wasted"] += 1
@@ -472,7 +530,7 @@ class Runtime:
                     m["wasted"] += 1
                     await b.close("discarded")
             total = round(time.perf_counter() - t0, 2)
-            m.update(total=total, mode=mode, actor=actor, outcome=outcome,
+            m.update(total=total, mode=mode, actor=actor, speculator=speculator, outcome=outcome,
                      hit_rate=round(100 * m["hits"] / m["steps"]) if m["steps"] and mode == "spec" else None)
             self.hub.emit("run_end", **m)
             self.hub.emit("ghost", text=f"Actor finished: {outcome}. Type a new request.", trail=[], state="idle")
@@ -484,28 +542,43 @@ class Runtime:
         await asyncio.sleep(CFG.actor_delay)                 # simulated reasoning time
         return sim_actor(goal, snap)
 
-    async def spawn(self, goal, snap, branches, m, log):
+    async def spawn(self, goal, text, snap, page, branches, m, log, speculator):
         """Speculator: guess, gate on confidence, pre-execute allowed guesses in shadow tabs."""
-        await asyncio.sleep(CFG.spec_delay)
-        for action, args, conf in speculate(goal, snap):
-            url = url_for(action, args, snap["url"])
-            if any(b.url == url for b in branches):
-                continue                                     # already opened while typing
+        t = time.perf_counter()
+        if speculator == "llm":
+            try:
+                aff = await page_op(page, "read_affordances")
+                guesses, usage = await llm_speculate(self.llm, text, aff)
+                m["spec_calls"] = m.get("spec_calls", 0) + 1
+                log(f"Speculator (Gemini, {time.perf_counter() - t:.1f}s, {getattr(usage, 'total_tokens', '?')} tokens): "
+                    + ("; ".join(f"{g[0]} {g[3]:.2f}" for g in guesses) or "no guess"), "spec")
+            except Exception as exc:                        # no guess this step; the Actor still decides
+                log(f"Speculator failed ({type(exc).__name__}: {str(exc)[:120]}): no speculation this step", "miss")
+                return
+        else:
+            await asyncio.sleep(CFG.spec_delay)             # simulated fast model
+            guesses = [(f"{a} {json.dumps(g)}", a, url_for(a, g, snap["url"]), c) for a, g, c in speculate(goal, snap)]
+        seen = set()
+        for label, action, url, conf in guesses:
+            key = (action, norm(url) if url else label)
+            if key in seen or (url and any(norm(b.url) == norm(url) for b in branches)):
+                continue                                     # same guess twice, or already open
+            seen.add(key)
             try:
                 tier = check_tier(action, speculative=True)
             except UnsafeAction:
                 m["unsafe_blocked"] += 1
-                self.hub.emit("tab", id=f"x{action}", role="shadow", state="blocked", label=f"{action} (guess)", url="", conf=conf, tier="irreversible")
-                log(f"Speculator guessed {action} ({conf:.2f}): irreversible, not pre-executed", "block")
+                self.hub.emit("tab", id=f"x{time.perf_counter()}", role="shadow", state="blocked", label=f"{label} (guess)", url="", conf=conf, tier="irreversible")
+                log(f"Speculator guessed {label} ({conf:.2f}): irreversible, not pre-executed", "block")
                 continue
             if conf < CFG.threshold or len(branches) >= MAX_BRANCHES:
                 m["gated"] += 1
-                log(f"gated {action} ({conf:.2f} < {CFG.threshold})", "info")
+                log(f"gated {label} ({conf:.2f} < {CFG.threshold})", "info")
                 continue
-            tab = Tab(self, "shadow", f"{action} {json.dumps(args)}", url, conf, tier)
+            tab = Tab(self, "shadow", label, url, conf, tier)
             tab.task = asyncio.create_task(tab.open())
             branches.append(tab)
-            log(f"Speculator ({conf:.2f}): pre-executing {action} in shadow tab #{tab.id}", "spec")
+            log(f"pre-executing {label} ({conf:.2f}) in shadow tab #{tab.id}", "spec")
 
 
 # ---------------------------------------------------------------- server and CLI
@@ -534,12 +607,13 @@ def build_app(rt, pw):
         body = await request.json()
         kind = request.match_info["kind"]
         if kind == "type":
-            await rt.on_type(pw, body.get("text", ""))
+            if body.get("speculator", "heuristic") == "heuristic":
+                await rt.on_type(pw, body.get("text", ""))
         elif kind == "run" and not rt.lock.locked():
-            asyncio.create_task(rt.run(pw, body["text"], body.get("mode", "spec"), body.get("actor", "sim")))
+            asyncio.create_task(rt.run(pw, body["text"], body.get("mode", "spec"), body.get("actor", "sim"), body.get("speculator", "heuristic")))
         elif kind == "ab" and not rt.lock.locked():
             async def ab():
-                res = {mode: await rt.run(pw, body["text"], mode, body.get("actor", "sim")) for mode in ("seq", "spec")}
+                res = {mode: await rt.run(pw, body["text"], mode, body.get("actor", "sim"), body.get("speculator", "heuristic")) for mode in ("seq", "spec")}
                 rt.hub.emit("ab", seq=res["seq"]["total"], spec=res["spec"]["total"])
             asyncio.create_task(ab())
         return web.json_response({"ok": True})
@@ -559,6 +633,8 @@ async def main():
     p.add_argument("--actor-delay", type=float, default=3.0, help="simulated Actor thinking, seconds")
     p.add_argument("--threshold", type=float, default=0.3, help="Speculator confidence gate")
     p.add_argument("--actor", choices=["sim", "llm"], default="sim")
+    p.add_argument("--speculator", choices=["heuristic", "llm"], default="heuristic", help="heuristic = offline rules, llm = Gemini")
+    p.add_argument("--gap", type=float, default=0, help="seconds between A/B runs (eases LLM rate limits)")
     p.add_argument("--ab", action="store_true", help="run the automated A/B instead of the UI")
     p.add_argument("--runs", type=int, default=3)
     p.add_argument("--goal", default=GOAL)
@@ -571,18 +647,20 @@ async def main():
         await runner.setup()
         await web.TCPSite(runner, "127.0.0.1", a.port).start()
         if not a.ab:
-            print(f"demo on {CFG.base}  (Actor default: {a.actor}, live model {LLM_MODEL})", flush=True)
+            print(f"demo on {CFG.base}  (LLM model for Actor/Speculator: {LLM_MODEL})", flush=True)
             await asyncio.Event().wait()
         rows = []
         for i in range(a.runs):
             for mode in ("seq", "spec"):                     # alternate A, B, A, B ...
-                r = await rt.run(pw, a.goal, mode, a.actor)
+                if rows and a.gap:
+                    await asyncio.sleep(a.gap)
+                r = await rt.run(pw, a.goal, mode, a.actor, a.speculator)
                 rows.append(r | {"run": len(rows) + 1})
-                print(f"run {len(rows)} {mode:4} {a.actor}: {r['total']:6.2f}s  hits {r['hits']}/{r['steps']}  "
+                print(f"run {len(rows)} {mode:4} actor={a.actor} spec={a.speculator}: {r['total']:6.2f}s  hits {r['hits']}/{r['steps']}  "
                       f"wasted {r['wasted']}  unsafe blocked {r['unsafe_blocked']}  {r['outcome']}", flush=True)
-        out = HERE / f"ab_results_{a.actor}.csv"
+        out = HERE / f"ab_results_{a.actor}_actor_{a.speculator}_spec.csv"
         with open(out, "w", newline="") as f:
-            w = csv.DictWriter(f, ["run", "mode", "actor", "total", "steps", "hits", "hit_rate", "wasted", "gated", "unsafe_blocked", "outcome"], extrasaction="ignore")
+            w = csv.DictWriter(f, ["run", "mode", "actor", "speculator", "total", "steps", "hits", "hit_rate", "wasted", "gated", "unsafe_blocked", "outcome"], extrasaction="ignore")
             w.writeheader()
             w.writerows(rows)
         for mode in ("seq", "spec"):
