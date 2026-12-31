@@ -117,11 +117,13 @@ class Step(BaseModel):
     reason: str = ""
 
 
-def prompt_for(task, obs, role):
+def prompt_for(task, obs, role, history=()):
     links = "\n".join(f"[{l['i']}] {l['text']} -> {l['href'][:90]}" for l in obs["links"])
+    hist = ("\nPrevious steps (already tried — do NOT repeat the same search query or click the same link again; pick a different link, refine the query, or return done if the page answers the task):\n"
+            + "\n".join(f"- {h}" for h in history[-5:])) if history else ""
     ask = ("Quickly predict the single most likely next action, with your confidence 0-1."
            if role == "guess" else "Decide the best next action. Choose done only when the page text above already contains the answer.")
-    return (f"You are a browser agent. Task: {task}\nCurrent page: {obs['title']} ({obs['url']})\n"
+    return (f"You are a browser agent. Task: {task}\nCurrent page: {obs['title']} ({obs['url']}){hist}\n"
             f"Page text: {obs['text']}\nLinks:\n{links}\nSearch box available: {'yes' if obs['search'] else 'no'}\n"
             f"Actions: click (give link number), search (give query; only if a search box is available), done (give answer).\n"
             f"{ask}\nUse only what is on this page: never answer from memory, and if a page failed to load, go back via a link or search.\n"
@@ -140,9 +142,9 @@ class LLM:
             self.types = types
             self.g = genai.Client(api_key=os.getenv("GEMINI_API_KEY"), http_options=types.HttpOptions(timeout=40_000))
 
-    async def step(self, task, obs, role):
+    async def step(self, task, obs, role, history=()):
         model, level = (GUESS_MODEL, GUESS_THINKING) if role == "guess" else (AGENT_MODEL, AGENT_THINKING)
-        text = prompt_for(task, obs, role)
+        text = prompt_for(task, obs, role, history)
         for attempt in range(2 if role == "agent" else 1):          # the Agent retries once on rate limits
             try:
                 if self.base:
@@ -230,13 +232,14 @@ class Live:
         try:
             await self.goto(main, start)
             log(f"opened {start}")
+            history = []
             for step in range(1, MAX_STEPS + 1):
                 obs = await observe(main)
                 self.emit("race_start", step=step, spec=mode == "spec")
-                agent = asyncio.create_task(self.llm.step(task, obs, "agent"))
+                agent = asyncio.create_task(self.llm.step(task, obs, "agent", history))
                 shadow, s0 = None, time.perf_counter()
                 if mode == "spec":
-                    guess = asyncio.create_task(self.llm.step(task, obs, "guess"))
+                    guess = asyncio.create_task(self.llm.step(task, obs, "guess", history))
                     done, _ = await asyncio.wait({agent, guess}, return_when=asyncio.FIRST_COMPLETED)
                     if guess in done and not guess.exception():
                         g = guess.result()
@@ -265,8 +268,9 @@ class Live:
                     m["outcome"] = "agent error"
                     await self.discard(shadow, m, count=False)
                     break
-                self.emit("agent_done", t=round(time.perf_counter() - s0, 2), label=describe(a, obs), pos=target_pos(a, obs))
-                log(f"Agent ({time.perf_counter() - s0:.1f}s): {describe(a, obs)}" + (f" ({a.reason})" if a.reason else ""), "actor")
+                act_label = describe(a, obs)
+                self.emit("agent_done", t=round(time.perf_counter() - s0, 2), label=act_label, pos=target_pos(a, obs))
+                log(f"Agent ({time.perf_counter() - s0:.1f}s): {act_label}" + (f" ({a.reason})" if a.reason else ""), "actor")
                 if a.action == "done":
                     m["answer"], m["outcome"] = a.answer, "done"
                     await self.discard(shadow, m)
@@ -286,12 +290,14 @@ class Live:
                         m["hidden"] = round(m["hidden"] + page.load_s, 2)
                         old, main = main, page
                         await self.close_ctx(old.context)
+                        history.append(f"step {step}: {act_label} -> {main.url}")
                         self.emit("shadow", id=page.tab_id, state="COMMITTED", label=shadow["label"], url=page.url, load_s=page.load_s)
                         await self.shot(main)
                         log(f"HIT: swapped in the preloaded shadow tab ({page.load_s:.1f}s page load hidden)", "hit")
                         continue
                 await self.discard(shadow, m)
                 await self.goto(main, url)
+                history.append(f"step {step}: {act_label} -> {main.url}")
                 if mode == "spec":
                     log("MISS: opened the Agent's page normally" if shadow else "no guess: opened the Agent's page", "miss")
         except Exception as exc:

@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>epitaph - spec actions</title>
-<meta name="description" content="Live speculative actions browser prototype: Smart Agent main browser racing side by side with a Fast Guesser shadow browser.">
+<title>epitaph · speculative actions</title>
+<meta name="description" content="Live speculative actions browser prototype: one authoritative Smart Agent browser paired with a read-only Fast Guesser background shadow tab.">
 <link rel="icon" href="data:,">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -23,10 +23,11 @@
   --mute: #76746c;
   --amber: #c25514;
   --amber-soft: rgba(194, 85, 20, 0.11);
+  --amber-mid: rgba(194, 85, 20, 0.28);
   --green: #176b3a;
   --green-soft: rgba(23, 107, 58, 0.11);
   --red: #b42318;
-  --red-soft: rgba(180, 35, 24, 0.09);
+  --red-soft: rgba(180, 35, 24, 0.10);
   --sans: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 }
@@ -42,32 +43,65 @@ body {
   -webkit-font-smoothing: antialiased;
   display: flex;
   flex-direction: column;
+  overflow: hidden;
 }
 
-/* ── Header ─────────────────────────────────────────────────────── */
-header#hdr {
+/* ── Clean Uncrowded Top Bar ───────────────────────────────────── */
+header#top {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  padding: 7px 16px;
+  gap: 14px;
+  padding: 8px 16px;
   background: var(--surface);
   border-bottom: 1px solid var(--line);
   flex-shrink: 0;
 }
 
-.brand { display: flex; align-items: baseline; gap: 8px; }
-.brand h1 { margin: 0; font-size: 13.5px; font-weight: 600; letter-spacing: -0.02em; }
-.brand .tag { font: 11px/1 var(--mono); color: var(--mute); }
+.brand {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.brand h1 { margin: 0; font-size: 14px; font-weight: 600; letter-spacing: -0.02em; }
+.brand .tag { font: 11.5px/1 var(--mono); color: var(--mute); }
 
-.meta-right { display: flex; align-items: center; gap: 12px; min-width: 0; }
-#models {
-  font: 11px/1.3 var(--mono);
-  color: var(--ink-2);
+.top-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.presets, .runs {
+  display: inline-flex;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
   overflow: hidden;
-  text-overflow: ellipsis;
+  background: var(--paper);
+  flex-shrink: 0;
+}
+
+button {
+  appearance: none;
+  font: 500 12px/1 var(--sans);
+  cursor: pointer;
+  color: var(--ink-2);
+  background: transparent;
+  border: 0;
+  height: 30px;
+  padding: 0 11px;
+  transition: background 120ms ease, color 120ms ease;
   white-space: nowrap;
 }
+.presets button + button, .runs button + button { border-left: 1px solid var(--line); }
+button:hover:not(:disabled) { background: var(--well); color: var(--ink); }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+.presets button.active { background: var(--ink); color: var(--paper); }
+button.go { background: var(--ink); color: var(--paper); padding: 0 13px; }
+button.go:hover:not(:disabled) { background: #2b2a27; color: var(--paper); }
+button:disabled { opacity: 0.42; cursor: wait; }
 
 .sse-dot {
   display: inline-flex;
@@ -81,154 +115,115 @@ header#hdr {
 .sse-dot.on { color: var(--green); }
 .sse-dot.on i { background: var(--green); }
 
-/* ── Command bar ────────────────────────────────────────────────── */
-#top {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 16px;
-  background: var(--bg);
-  border-bottom: 1px solid var(--line);
-  flex-shrink: 0;
-}
-
-.presets, .runs {
-  display: inline-flex;
-  border: 1px solid var(--line-strong);
-  border-radius: 6px;
-  overflow: hidden;
-  background: var(--surface);
-  flex-shrink: 0;
-}
-
-button {
-  appearance: none;
-  font: 500 12px/1 var(--sans);
-  cursor: pointer;
-  color: var(--ink-2);
-  background: transparent;
-  border: 0;
-  height: 32px;
-  padding: 0 11px;
-  transition: background 120ms ease, color 120ms ease;
-  white-space: nowrap;
-}
-.presets button + button, .runs button + button { border-left: 1px solid var(--line); }
-button:hover:not(:disabled) { background: var(--well); color: var(--ink); }
-button:focus-visible, input:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
-.presets button.active { background: var(--ink); color: var(--paper); }
-button.go { background: var(--ink); color: var(--paper); padding: 0 13px; }
-button.go:hover:not(:disabled) { background: #2b2a27; color: var(--paper); }
-button:disabled { opacity: 0.42; cursor: wait; }
-
-#task {
-  flex: 1 1 300px;
-  height: 32px;
-  padding: 0 11px;
-  border-radius: 6px;
-  border: 1px solid var(--line-strong);
-  background: var(--paper);
-  color: var(--ink);
-  font: 13px/1 var(--sans);
-}
-#task:focus { border-color: var(--ink); outline: none; }
-
-#watch {
-  display: flex;
-  align-items: baseline;
-  gap: 14px;
-  margin-left: auto;
-  font-variant-numeric: tabular-nums;
-}
-#watch span {
-  display: flex;
-  align-items: baseline;
-  gap: 5px;
-  font: 10.5px/1 var(--mono);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--mute);
-}
-#watch b { font: 600 14px/1 var(--mono); color: var(--ink); text-transform: none; }
-#watch .saved b { color: var(--amber); }
-
-/* ── Main Dual-Browser Stage + Bottom Telemetry ─────────────────── */
+/* ── Pure 2-Column Split (Zero Bottom Bar) ─────────────────────── */
 main {
   flex: 1;
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: minmax(0, 67fr) minmax(350px, 33fr);
   min-height: 0;
-  padding: 10px 16px 8px;
-  gap: 8px;
 }
 
-.stage {
-  flex: 1 1 0;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 28px minmax(0, 1fr);
-  gap: 0;
-  min-height: 240px;
+/* ── LEFT COLUMN: Single Hero Live Browser (In Control) ────────── */
+#left {
+  display: flex;
+  flex-direction: column;
+  padding: 12px 14px 12px 16px;
+  min-height: 0;
 }
 
 .browser {
+  flex: 1;
   display: flex;
   flex-direction: column;
   background: var(--paper);
   border: 1px solid var(--line-strong);
-  border-radius: 6px;
+  border-radius: 7px;
   overflow: hidden;
   min-height: 0;
-  transition: opacity 180ms ease, border-color 180ms ease;
+  transition: border-color 220ms ease;
 }
+.browser.swap-flash { border-color: var(--green); }
 
-.browser.shadow-off { opacity: 0.52; }
-.browser.hit-flash { border-color: var(--green); }
-.browser.ready-flash { border-color: var(--amber); }
-.browser.block-flash { border-color: var(--red); }
-
-.agent-bar {
+/* Full-width editable Task Bar right atop the Live Browser */
+.taskbar {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 6px 10px;
+  gap: 10px;
+  padding: 8px 12px;
   background: var(--surface);
   border-bottom: 1px solid var(--line);
   flex-shrink: 0;
 }
+.taskbar label {
+  font: 600 10px/1 var(--mono);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--mute);
+  flex-shrink: 0;
+}
+#task {
+  flex: 1;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: 500 13.5px/1.3 var(--sans);
+  padding: 2px 4px;
+  border-radius: 4px;
+}
+#task:hover { background: rgba(22, 22, 20, 0.03); }
+#task:focus { background: var(--paper); outline: 1px solid var(--line-strong); }
 
-.agent-id {
+.urlbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  background: var(--paper);
+  border-bottom: 1px solid var(--line);
+  flex-shrink: 0;
+}
+.owner-tag {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  font: 600 11px/1 var(--mono);
+  gap: 5px;
+  font: 600 10px/1 var(--mono);
   text-transform: uppercase;
   letter-spacing: 0.05em;
   color: var(--ink);
-}
-
-.agent-id .dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 2px;
-  display: inline-block;
   flex-shrink: 0;
 }
-.agent-id .dot.a { background: var(--ink); }
-.agent-id .dot.g { background: var(--amber); }
+.owner-tag i { width: 6px; height: 6px; border-radius: 2px; background: var(--ink); display: block; }
 
-.agent-sub {
-  font: 400 10.5px/1 var(--mono);
+#url {
+  flex: 1;
+  font: 11.5px/1.3 var(--mono);
   color: var(--mute);
-  text-transform: none;
-  letter-spacing: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+#swap-badge {
+  display: none;
+  font: 600 10.5px/1 var(--mono);
+  color: var(--green);
+  background: var(--green-soft);
+  padding: 3px 8px;
+  border-radius: 4px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  animation: swapIn 240ms ease-out;
+}
+#swap-badge.show { display: inline-flex; align-items: center; gap: 4px; }
+@keyframes swapIn {
+  from { opacity: 0; transform: translateX(10px); }
+  to { opacity: 1; transform: translateX(0); }
 }
 
 .pill {
-  font: 600 10.5px/1 var(--mono);
+  font: 600 10px/1 var(--mono);
   text-transform: uppercase;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.05em;
   padding: 3px 7px;
   border-radius: 4px;
   background: var(--well);
@@ -241,25 +236,6 @@ main {
 .pill.hit { background: var(--green-soft); color: var(--green); }
 .pill.block { background: var(--red-soft); color: var(--red); }
 
-.urlbar {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 5px 10px;
-  background: var(--paper);
-  border-bottom: 1px solid var(--line);
-  flex-shrink: 0;
-}
-
-#url, #s-url {
-  flex: 1;
-  font: 11px/1.3 var(--mono);
-  color: var(--ink-2);
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
 .view {
   flex: 1;
   position: relative;
@@ -267,8 +243,7 @@ main {
   min-height: 0;
   overflow: hidden;
 }
-
-#frame, #s-frame {
+#frame {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -278,260 +253,448 @@ main {
   background: var(--paper);
 }
 
-.empty-stage {
+#empty {
   position: absolute;
   inset: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  padding: 20px;
+  gap: 8px;
+  padding: 28px;
   text-align: center;
   background: var(--surface);
 }
-.empty-stage .eyebrow {
+#empty .eyebrow {
   font: 600 10.5px/1 var(--mono);
   text-transform: uppercase;
-  letter-spacing: 0.07em;
+  letter-spacing: 0.08em;
   color: var(--mute);
 }
-.empty-stage p {
-  margin: 0;
-  max-width: 340px;
-  font-size: 12.5px;
-  color: var(--ink-2);
-}
+#empty p { margin: 0; max-width: 440px; font-size: 13.5px; color: var(--ink-2); }
+#empty .hint { font: 11.5px/1.4 var(--mono); color: var(--mute); }
 
-.shadow-foot {
-  padding: 5px 10px;
-  background: var(--surface);
-  border-top: 1px solid var(--line);
-  font: 11px/1.3 var(--mono);
-  color: var(--mute);
+/* Distinct Visual Ownership Markers inside the Live Browser */
+/* 1. Fast Guesser = dashed amber target reticle (prediction, NOT a click!) */
+#cur-g {
+  position: absolute;
+  top: 0; left: 0;
+  pointer-events: none;
+  z-index: 19;
+  opacity: 0;
+  transform: translate3d(-60px, -60px, 0);
+  transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease;
+}
+#cur-g.on { opacity: 1; }
+#cur-g .reticle {
+  width: 26px; height: 26px;
+  margin-left: -13px; margin-top: -13px;
+  border-radius: 50%;
+  border: 2px dashed var(--amber);
+  background: rgba(194, 85, 20, 0.09);
+}
+#cur-g .ctag {
+  position: absolute;
+  left: 16px; top: -10px;
+  padding: 2px 7px;
+  border-radius: 3px;
+  font: 600 10px/1.25 var(--mono);
   white-space: nowrap;
+  max-width: 210px;
   overflow: hidden;
   text-overflow: ellipsis;
-  flex-shrink: 0;
-}
-.shadow-foot.hit { background: var(--green-soft); color: var(--green); font-weight: 500; }
-.shadow-foot.ready { background: var(--amber-soft); color: var(--amber); font-weight: 500; }
-.shadow-foot.block { background: var(--red-soft); color: var(--red); font-weight: 500; }
-
-/* Center bridge between Main and Shadow browsers */
-.bridge {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  position: relative;
+  color: var(--amber);
+  background: var(--paper);
+  border: 1px dashed var(--amber);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
 }
 
-.bridge-badge {
-  writing-mode: vertical-rl;
-  transform: rotate(180deg);
-  font: 600 10px/1 var(--mono);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--mute);
-  padding: 6px 3px;
-  border-radius: 4px;
-  transition: color 150ms ease, background 150ms ease;
-  user-select: none;
-}
-.bridge-badge.ready { color: var(--amber); background: var(--amber-soft); }
-.bridge-badge.hit { color: var(--green); background: var(--green-soft); }
-.bridge-badge.block { color: var(--red); background: var(--red-soft); }
-
-/* ── Live Dual Agent Cursors on Main Viewport ───────────────────── */
-.acur {
+/* 2. Smart Agent = solid black pointer (authoritative real click!) */
+#cur-a {
   position: absolute;
-  top: 0;
-  left: 0;
+  top: 0; left: 0;
   pointer-events: none;
-  z-index: 20;
+  z-index: 21;
   opacity: 0;
-  transform: translate3d(-40px, -40px, 0);
-  transition: transform 340ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease;
+  transform: translate3d(-60px, -60px, 0);
+  transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease;
 }
-.acur.on { opacity: 1; }
-
-.acur svg {
-  display: block;
-  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.32));
-}
-
-.acur .ctag {
+#cur-a.on { opacity: 1; }
+#cur-a svg { display: block; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.34)); }
+#cur-a .ctag {
   position: absolute;
-  left: 16px;
-  top: 14px;
-  padding: 2px 6px;
+  left: 17px; top: 14px;
+  padding: 2px 7px;
   border-radius: 3px;
-  font: 600 10px/1.2 var(--mono);
+  font: 600 10px/1.25 var(--mono);
   white-space: nowrap;
-  max-width: 190px;
+  max-width: 210px;
   overflow: hidden;
   text-overflow: ellipsis;
   color: #fff;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+  background: var(--ink);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.22);
 }
-.acur.g .ctag { background: var(--amber); }
-.acur.a .ctag { background: var(--ink); }
-
-.acur .ring {
+#cur-a .ring {
   position: absolute;
-  left: -8px;
-  top: -8px;
-  width: 20px;
-  height: 20px;
+  left: -8px; top: -8px;
+  width: 20px; height: 20px;
   border-radius: 50%;
+  border: 2px solid var(--ink);
   opacity: 0;
 }
-.acur.g .ring { border: 2px solid var(--amber); }
-.acur.a .ring { border: 2px solid var(--ink); }
-.acur.pulse .ring { animation: curPulse 520ms ease-out; }
-
-@keyframes curPulse {
-  0% { transform: scale(0.4); opacity: 0.95; }
+#cur-a.pulse .ring { animation: clickRing 480ms ease-out; }
+@keyframes clickRing {
+  0% { transform: scale(0.4); opacity: 0.9; }
   100% { transform: scale(2.1); opacity: 0; }
 }
 
-/* ── Answer Banner ──────────────────────────────────────────────── */
+/* Answer strip cleanly docked inside bottom of Hero Browser when finished */
 #answer {
   display: none;
-  padding: 7px 12px;
-  background: var(--paper);
-  border: 1px solid var(--line-strong);
+  padding: 9px 12px;
+  background: var(--surface);
+  border-top: 1px solid var(--line-strong);
   border-left: 3px solid var(--ink);
-  border-radius: 4px;
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--ink);
   flex-shrink: 0;
 }
 #answer b {
-  font: 600 10.5px/1 var(--mono);
+  font: 600 10px/1 var(--mono);
   text-transform: uppercase;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.06em;
   color: var(--mute);
   margin-right: 8px;
 }
 
-/* ── Lower Telemetry Row (Race + Shadow History + Log) ──────────── */
-.lower {
-  display: grid;
-  grid-template-columns: minmax(0, 44fr) minmax(0, 56fr);
-  gap: 10px;
-  height: 158px;
-  flex-shrink: 0;
-}
-
-.panel {
+/* ── RIGHT COLUMN: Calm Instrument Rail ────────────────────────── */
+aside#rail {
+  border-left: 1px solid var(--line);
   background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  padding: 10px 12px;
   display: flex;
   flex-direction: column;
   min-height: 0;
+  overflow: hidden;
 }
 
-.pane-head {
+.rail-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+}
+
+.sec-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 7px;
+}
+.sec-head h2 {
+  margin: 0;
+  font: 600 10px/1 var(--mono);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--mute);
+}
+#step { font: 500 10.5px/1 var(--mono); color: var(--ink-2); font-variant-numeric: tabular-nums; }
+
+/* Unified Live Speculation Card (Overlap Timeline + Dashed Shadow Tab) */
+.spec-card {
+  border: 1.5px dashed var(--line-strong);
+  border-radius: 7px;
+  background: var(--bg);
+  overflow: hidden;
+  transition: border-color 180ms ease, background 180ms ease, transform 220ms ease;
+}
+.spec-card.ready { border-color: var(--amber); background: var(--paper); }
+.spec-card.hit { border-color: var(--green); border-style: solid; background: var(--paper); animation: handoffLeft 280ms ease-out; }
+.spec-card.block { border-color: var(--red); background: var(--paper); }
+.spec-card.off { opacity: 0.5; }
+@keyframes handoffLeft {
+  0% { transform: translateX(0); }
+  40% { transform: translateX(-6px); }
+  100% { transform: translateX(0); }
+}
+
+/* Honest 2-Track Proportional Overlap Strip (NOT fake 0-100% progress bars) */
+.overlap {
+  padding: 9px 11px 8px;
+  background: var(--paper);
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.ov-row { display: flex; flex-direction: column; gap: 3px; }
+.ov-meta {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 8px;
+  gap: 6px;
+  font: 11px/1.2 var(--mono);
+}
+.ov-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 500;
+  color: var(--ink);
   flex-shrink: 0;
 }
-h2 {
-  margin: 0;
-  font: 600 10.5px/1 var(--mono);
+.ov-label i { width: 6px; height: 6px; border-radius: 2px; display: block; }
+.ov-label i.a { background: var(--ink); }
+.ov-label i.g { background: var(--amber); }
+.ov-what {
+  color: var(--mute);
+  font-size: 10.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
+  text-align: right;
+}
+.ov-time {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-2);
+  flex-shrink: 0;
+}
+
+.ov-track {
+  height: 7px;
+  background: var(--well);
+  border-radius: 3px;
+  overflow: hidden;
+  display: flex;
+}
+.seg-agent { background: var(--ink); height: 100%; width: 0; border-radius: 3px; transition: width 90ms linear; }
+.seg-guess { background: var(--amber); height: 100%; width: 0; transition: width 90ms linear; }
+.seg-preload {
+  height: 100%;
+  width: 0;
+  background: repeating-linear-gradient(
+    -45deg,
+    rgba(23, 107, 58, 0.32),
+    rgba(23, 107, 58, 0.32) 4px,
+    rgba(23, 107, 58, 0.14) 4px,
+    rgba(23, 107, 58, 0.14) 8px
+  );
+  border-left: 1px solid rgba(255, 255, 255, 0.7);
+  transition: width 120ms linear;
+}
+.seg-preload.done { background: var(--green); opacity: 0.78; }
+
+/* Subordinate Shadow Preview */
+.shadow-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 11px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+.shadow-title {
+  font: 600 10px/1 var(--mono);
   text-transform: uppercase;
-  letter-spacing: 0.07em;
+  letter-spacing: 0.06em;
   color: var(--mute);
 }
-#step, #shadow-count { font: 10.5px/1 var(--mono); color: var(--mute); font-variant-numeric: tabular-nums; }
-
-.race { display: flex; flex-direction: column; gap: 8px; }
-.lane { transition: opacity 160ms ease; }
-.lane .head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 3px; }
-.lane .name { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 500; }
-.lane .sw { width: 7px; height: 7px; border-radius: 2px; display: inline-block; }
-.lane .sw.g { background: var(--amber); }
-.lane .sw.a { background: var(--ink); }
-.lane .time { font: 500 11.5px/1 var(--mono); font-variant-numeric: tabular-nums; color: var(--ink-2); }
-.track { height: 6px; background: var(--well); border-radius: 3px; overflow: hidden; }
-.fill { height: 100%; width: 0; border-radius: 3px; will-change: width; }
-#g-fill { background: var(--amber); }
-#a-fill { background: var(--ink); }
-.lane .what {
-  font: 11px/1.3 var(--mono);
+#s-url {
+  padding: 4px 11px;
+  font: 10.5px/1.3 var(--mono);
   color: var(--mute);
-  margin-top: 3px;
-  min-height: 15px;
+  background: var(--paper);
+  border-bottom: 1px solid var(--line);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.right-lower {
-  display: grid;
-  grid-template-columns: minmax(0, 42fr) minmax(0, 58fr);
-  gap: 10px;
-  min-height: 0;
+.shadow-thumb {
+  position: relative;
+  aspect-ratio: 16 / 9.5;
+  background: var(--well);
+  overflow: hidden;
 }
-
-#shadows {
+#s-frame {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top center;
+}
+#s-empty {
+  position: absolute;
+  inset: 0;
   display: flex;
   flex-direction: column;
-  gap: 5px;
-  overflow-y: auto;
-  min-height: 0;
+  align-items: center;
+  justify-content: center;
+  padding: 14px;
+  text-align: center;
+  gap: 4px;
 }
+#s-empty span { font: 500 11px/1.35 var(--mono); color: var(--mute); max-width: 260px; }
 
-.empty-note { font: 11px/1.4 var(--mono); color: var(--mute); }
+.shadow-foot {
+  padding: 6px 11px;
+  font: 11px/1.35 var(--mono);
+  color: var(--mute);
+  background: var(--surface);
+  border-top: 1px solid var(--line);
+}
+.shadow-foot.ready { background: var(--amber-soft); color: var(--amber); font-weight: 500; }
+.shadow-foot.hit { background: var(--green-soft); color: var(--green); font-weight: 600; }
+.shadow-foot.block { background: var(--red-soft); color: var(--red); font-weight: 500; }
 
-.card {
-  display: grid;
-  grid-template-columns: 56px minmax(0, 1fr);
+/* Compact 1-line step outcome pills */
+#shadows {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 8px;
+}
+.step-pill {
+  font: 600 10px/1 var(--mono);
+  padding: 4px 7px;
+  border-radius: 4px;
+  border: 1px solid var(--line-strong);
+  background: var(--paper);
+  color: var(--mute);
+}
+.step-pill.COMMITTED { border-color: rgba(23, 107, 58, 0.35); background: var(--green-soft); color: var(--green); }
+.step-pill.PRE-LOADING, .step-pill.READY { border-color: rgba(194, 85, 20, 0.35); background: var(--amber-soft); color: var(--amber); }
+.step-pill.BLOCKED { border-color: rgba(180, 35, 24, 0.35); background: var(--red-soft); color: var(--red); }
+.step-pill.DISCARDED { opacity: 0.6; }
+
+/* Side Metrics (No bottom bar!) */
+.metrics-box {
   background: var(--paper);
   border: 1px solid var(--line-strong);
-  border-radius: 4px;
+  border-radius: 7px;
   overflow: hidden;
-  flex-shrink: 0;
 }
-.card .th {
-  height: 36px;
-  background: var(--well);
+.m-hero {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.m-hero b {
+  font: 600 24px/1 var(--mono);
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+  color: var(--amber);
+}
+.m-hero span {
+  font: 11px/1.25 var(--sans);
+  color: var(--ink-2);
+  text-align: right;
+}
+.m-row {
   display: grid;
-  place-items: center;
-  font: 9.5px/1 var(--mono);
-  color: var(--mute);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.m-cell {
+  padding: 8px 10px;
   border-right: 1px solid var(--line);
 }
-.card img { width: 100%; height: 100%; object-fit: cover; object-position: top; display: block; }
-.card p { margin: 0; padding: 4px 7px; display: flex; flex-direction: column; justify-content: center; gap: 1px; }
-.st { font: 600 9.5px/1.1 var(--mono); letter-spacing: 0.04em; text-transform: uppercase; }
-.card .lb { font: 10.5px/1.25 var(--mono); color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.m-cell:last-child { border-right: 0; }
+.m-cell b {
+  display: block;
+  font: 600 15px/1.1 var(--mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+.m-cell span { display: block; margin-top: 2px; font: 10px/1.2 var(--sans); color: var(--mute); }
 
-.PRE-LOADING .st { color: var(--amber); }
-.READY .st { color: var(--amber); }
-.COMMITTED .st { color: var(--green); }
-.COMMITTED p { background: var(--green-soft); }
-.DISCARDED { opacity: 0.52; }
-.DISCARDED .st { color: var(--mute); }
-.BLOCKED .st { color: var(--red); }
-.BLOCKED p { background: var(--red-soft); }
+.compare-strip {
+  padding: 7px 10px;
+  background: var(--surface);
+  border-top: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+#watch {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-variant-numeric: tabular-nums;
+}
+#watch span {
+  font: 10px/1 var(--mono);
+  text-transform: uppercase;
+  color: var(--mute);
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+}
+#watch b { font: 600 12px/1 var(--mono); color: var(--ink); text-transform: none; }
+#watch .saved b { color: var(--amber); }
+.compare-note { font: 10px/1.2 var(--sans); color: var(--mute); }
 
+/* Collapsible Trace Log Drawer at bottom of right rail */
+.drawer {
+  border-top: 1px solid var(--line);
+  background: var(--bg);
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+}
+.drawer-toggle {
+  width: 100%;
+  height: 32px;
+  padding: 0 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font: 600 10.5px/1 var(--mono);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--ink-2);
+  background: var(--bg);
+  border: 0;
+}
+.drawer-toggle:hover { background: var(--well); }
+.drawer-preview {
+  font: 400 10.5px/1 var(--mono);
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--mute);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
+  text-align: right;
+}
+#log-wrap {
+  display: none;
+  max-height: 175px;
+  overflow-y: auto;
+  padding: 8px 14px;
+  background: var(--paper);
+  border-top: 1px solid var(--line);
+}
+.drawer.open #log-wrap { display: block; }
 #log {
-  font: 11px/1.48 var(--mono);
+  font: 10.5px/1.55 var(--mono);
   display: flex;
   flex-direction: column;
   gap: 2px;
   color: var(--mute);
-  overflow-y: auto;
-  min-height: 0;
 }
 #log div { word-break: break-word; }
 #log .actor { color: var(--ink); font-weight: 500; }
@@ -540,177 +703,185 @@ h2 {
 #log .spec { color: var(--amber); }
 #log .sys { color: var(--ink-2); }
 
-/* ── Bottom KPI Strip ───────────────────────────────────────────── */
-#strip {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  background: var(--surface);
+.rail-foot {
+  padding: 6px 14px;
   border-top: 1px solid var(--line);
+  background: var(--surface);
+  font: 10px/1.3 var(--mono);
+  color: var(--mute);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   flex-shrink: 0;
 }
-.k { padding: 8px 16px; border-right: 1px solid var(--line); display: flex; flex-direction: column; gap: 2px; }
-.k:last-child { border-right: 0; }
-.k b { font: 600 19px/1.15 var(--mono); letter-spacing: -0.03em; font-variant-numeric: tabular-nums; color: var(--ink); }
-.k span { font: 10.5px/1.25 var(--sans); color: var(--mute); }
-#k-hidden { color: var(--amber); }
 
-@media (max-width: 960px) {
-  .stage { grid-template-columns: 1fr; gap: 8px; }
-  .bridge { display: none; }
-  .browser { min-height: 280px; }
-  .lower, .right-lower { grid-template-columns: 1fr; height: auto; }
-  #strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .k { border-bottom: 1px solid var(--line); }
-  #watch { margin-left: 0; }
+@media (max-width: 980px) {
+  body { overflow: auto; }
+  main { grid-template-columns: 1fr; }
+  .browser { min-height: 56vh; }
+  aside#rail { border-left: 0; border-top: 1px solid var(--line); }
 }
 </style>
 </head>
 <body>
-<header id="hdr">
+<header id="top">
   <div class="brand">
     <h1>epitaph</h1>
-    <span class="tag">- spec actions</span>
+    <span class="tag">· speculative actions</span>
   </div>
-  <div class="meta-right">
-    <div id="models">connecting…</div>
+  <div class="top-controls">
+    <div class="presets" role="group" aria-label="Task presets">
+      <button id="p-wikipedia" data-p="wikipedia" class="active">Wikipedia</button>
+      <button id="p-arxiv" data-p="arxiv">arXiv</button>
+      <button id="p-github" data-p="github">GitHub</button>
+    </div>
+    <div class="runs" role="group" aria-label="Run mode">
+      <button id="run-normal" data-m="normal">Normal</button>
+      <button id="run-spec" data-m="spec">Speculative</button>
+      <button id="run-compare" data-m="compare" class="go">Compare both</button>
+    </div>
     <span class="sse-dot" id="sse-dot"><i></i><span id="sse-txt">sse</span></span>
   </div>
 </header>
 
-<div id="top">
-  <div class="presets" role="group" aria-label="Task presets">
-    <button id="p-wikipedia" data-p="wikipedia" class="active">Wikipedia</button>
-    <button id="p-arxiv" data-p="arxiv">arXiv</button>
-    <button id="p-github" data-p="github">GitHub</button>
-  </div>
-  <input id="task" aria-label="Task" placeholder="Ask anything or include a URL — e.g. Find a paper on FlashAttention" value="Find the director of Parasite (2019 film) and what university they attended.">
-  <div class="runs" role="group" aria-label="Run mode">
-    <button id="run-normal" data-m="normal">Normal</button>
-    <button id="run-spec" data-m="spec">Speculative</button>
-    <button id="run-compare" data-m="compare" class="go">Compare both</button>
-  </div>
-  <div id="watch">
-    <span>Normal <b id="w-normal">–</b></span>
-    <span>Spec <b id="w-spec">–</b></span>
-    <span class="saved">Delta <b id="w-saved">–</b></span>
-  </div>
-</div>
-
 <main>
-  <div class="stage">
-    <!-- LEFT: Smart Agent Main Browser -->
-    <section class="browser" id="main-box">
-      <div class="agent-bar">
-        <span class="agent-id"><i class="dot a"></i>Smart Agent <span class="agent-sub">· main tab (authoritative)</span></span>
-        <span class="pill" id="mode">idle</span>
+  <!-- LEFT (~67%): THE ONE REAL BROWSER IN CONTROL -->
+  <section id="left">
+    <div class="browser" id="main-box">
+      <div class="taskbar">
+        <label for="task">Task</label>
+        <input id="task" aria-label="Task" placeholder="Ask anything or paste any public URL — e.g. Find a paper on FlashAttention" value="Find the director of Parasite (2019 film) and what university they attended.">
       </div>
       <div class="urlbar">
+        <span class="owner-tag"><i></i>Live Browser</span>
         <span id="url">about:blank</span>
+        <span id="swap-badge">⚡ Swapped from shadow</span>
+        <span class="pill" id="mode">idle</span>
       </div>
       <div class="view" id="main-view">
-        <div class="empty-stage" id="empty">
-          <span class="eyebrow">Main Browser · Authoritative Agent</span>
-          <p>Pick a preset or type any task (mentions of "paper" go to arXiv; paste any public URL to start there), then press <strong>Speculative</strong> or <strong>Compare both</strong>.</p>
+        <div id="empty">
+          <span class="eyebrow">Authoritative Browser · Smart Agent In Control</span>
+          <p>Type any task above (mentions of "paper" open arXiv; paste any public URL to start there) and click <strong>Speculative</strong> or <strong>Compare both</strong>.</p>
+          <span class="hint">Dashed amber ring = Guesser's preview · Solid black cursor = Agent's real action</span>
         </div>
-        <img id="frame" alt="Smart Agent main browser" hidden>
-        <!-- Real DOM-coordinate cursors for Guesser (amber) and Agent (ink) -->
-        <div class="acur g" id="cur-g">
-          <div class="ring"></div>
-          <svg viewBox="0 0 24 24" width="20" height="20" fill="none"><path d="M4.5 2.5L19.5 13.5L12.6 14.4L9.2 21.2L4.5 2.5Z" fill="#c25514" stroke="#ffffff" stroke-width="1.6" stroke-linejoin="round"/></svg>
-          <span class="ctag" id="cur-g-tag">Guesser</span>
+        <img id="frame" alt="Live agent browser viewport" hidden>
+        <!-- Guesser prediction: dashed amber target ring (visually subordinate, not a click!) -->
+        <div id="cur-g">
+          <div class="reticle"></div>
+          <span class="ctag" id="cur-g-tag">Guess</span>
         </div>
-        <div class="acur a" id="cur-a">
+        <!-- Smart Agent action: solid black pointer (authoritative real click!) -->
+        <div id="cur-a">
           <div class="ring"></div>
           <svg viewBox="0 0 24 24" width="20" height="20" fill="none"><path d="M4.5 2.5L19.5 13.5L12.6 14.4L9.2 21.2L4.5 2.5Z" fill="#161614" stroke="#ffffff" stroke-width="1.6" stroke-linejoin="round"/></svg>
           <span class="ctag" id="cur-a-tag">Agent</span>
         </div>
       </div>
-    </section>
-
-    <!-- CENTER: Parallel / Swap Bridge -->
-    <div class="bridge" aria-hidden="true">
-      <span class="bridge-badge" id="bridge-badge">parallel</span>
-    </div>
-
-    <!-- RIGHT: Fast Guesser Shadow Browser -->
-    <section class="browser" id="shadow-box">
-      <div class="agent-bar">
-        <span class="agent-id"><i class="dot g"></i>Fast Guesser <span class="agent-sub">· shadow tab (ahead)</span></span>
-        <span class="pill" id="s-state">standby</span>
-      </div>
-      <div class="urlbar">
-        <span id="s-url">waiting for speculative guess…</span>
-      </div>
-      <div class="view" id="shadow-view">
-        <div class="empty-stage" id="s-empty">
-          <span class="eyebrow">Shadow Browser · Preloading Ahead</span>
-          <p id="s-empty-msg">While the Smart Agent thinks on the left, the Fast Guesser predicts the next page and preloads it right here — then hot-swaps it left on a hit.</p>
-        </div>
-        <img id="s-frame" alt="Fast Guesser shadow browser" hidden>
-      </div>
-      <div class="shadow-foot" id="s-foot">Read-only GET gate active — unsafe links &amp; POST forms are never speculated.</div>
-    </section>
-  </div>
-
-  <div id="answer"></div>
-
-  <section class="lower">
-    <div class="panel">
-      <div class="pane-head">
-        <h2>01 / Live Race</h2>
-        <span id="step">idle</span>
-      </div>
-      <div class="race">
-        <div class="lane" id="g-lane">
-          <div class="head">
-            <span class="name"><i class="sw g"></i>Fast Guesser (minimal)</span>
-            <span class="time" id="g-t">–</span>
-          </div>
-          <div class="track"><div class="fill" id="g-fill"></div></div>
-          <div class="what" id="g-what"></div>
-        </div>
-        <div class="lane">
-          <div class="head">
-            <span class="name"><i class="sw a"></i>Smart Agent (high)</span>
-            <span class="time" id="a-t">–</span>
-          </div>
-          <div class="track"><div class="fill" id="a-fill"></div></div>
-          <div class="what" id="a-what"></div>
-        </div>
-      </div>
-    </div>
-
-    <div class="right-lower">
-      <div class="panel">
-        <div class="pane-head">
-          <h2>02 / Shadow History</h2>
-          <span id="shadow-count">0</span>
-        </div>
-        <div id="shadows"><span class="empty-note">No shadow tabs yet.</span></div>
-      </div>
-      <div class="panel">
-        <div class="pane-head">
-          <h2>03 / Trace Log</h2>
-        </div>
-        <div id="log"></div>
-      </div>
+      <div id="answer"></div>
     </div>
   </section>
-</main>
 
-<footer id="strip">
-  <div class="k"><b id="k-hidden">–</b><span>Page-load time hidden (speculation win)</span></div>
-  <div class="k"><b id="k-hit">–</b><span>Hit rate</span></div>
-  <div class="k"><b id="k-wasted">–</b><span>Wasted tabs</span></div>
-  <div class="k"><b id="k-blocked">–</b><span>Unsafe actions blocked</span></div>
-  <div class="k"><b id="k-saved">–</b><span>Total delta (incl. LLM variance)</span></div>
-</footer>
+  <!-- RIGHT (~33%): CALM INSTRUMENT RAIL (Shadow Speculation + Metrics + Collapsible Log) -->
+  <aside id="rail">
+    <div class="rail-body">
+      <div>
+        <div class="sec-head">
+          <h2>Background Speculation</h2>
+          <span id="step">idle</span>
+        </div>
+
+        <div class="spec-card" id="spec-card">
+          <!-- Honest 2-track proportional overlap timeline -->
+          <div class="overlap">
+            <div class="ov-row">
+              <div class="ov-meta">
+                <span class="ov-label"><i class="a"></i>Agent (in control)</span>
+                <span class="ov-what" id="a-what">waiting</span>
+                <span class="ov-time" id="a-t">–</span>
+              </div>
+              <div class="ov-track"><div class="seg-agent" id="a-fill"></div></div>
+            </div>
+            <div class="ov-row" id="g-lane">
+              <div class="ov-meta">
+                <span class="ov-label"><i class="g"></i>Guesser + Shadow</span>
+                <span class="ov-what" id="g-what">peeks 1 step ahead</span>
+                <span class="ov-time" id="g-t">–</span>
+              </div>
+              <div class="ov-track">
+                <div class="seg-guess" id="g-fill"></div>
+                <div class="seg-preload" id="p-fill"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Subordinate dashed shadow tab preview -->
+          <div class="shadow-head">
+            <span class="shadow-title">Shadow Tab · unconfirmed preview</span>
+            <span class="pill" id="s-state">standby</span>
+          </div>
+          <div id="s-url">only swaps into Live Browser if Agent agrees</div>
+          <div class="shadow-thumb">
+            <div id="s-empty"><span id="s-empty-msg">When Fast Guesser finishes first, page N+1 preloads here behind the scenes while Smart Agent thinks.</span></div>
+            <img id="s-frame" alt="Background shadow tab preview" hidden>
+          </div>
+          <div class="shadow-foot" id="s-foot">Read-only GET gate active — unsafe links &amp; POST forms are never speculated.</div>
+        </div>
+
+        <div id="shadows"></div>
+      </div>
+
+      <div>
+        <div class="sec-head">
+          <h2>Speculation Impact</h2>
+          <span id="shadow-count" style="font:10px/1 var(--mono);color:var(--mute)">0 shadow tabs</span>
+        </div>
+        <div class="metrics-box">
+          <div class="m-hero">
+            <b id="k-hidden">–</b>
+            <span>Page-load time hidden<br><small style="color:var(--mute)">real network time saved</small></span>
+          </div>
+          <div class="m-row">
+            <div class="m-cell"><b id="k-hit">–</b><span>Hit rate</span></div>
+            <div class="m-cell"><b id="k-wasted">–</b><span>Wasted tabs</span></div>
+            <div class="m-cell"><b id="k-blocked">–</b><span>Blocked</span></div>
+          </div>
+          <div class="compare-strip">
+            <div id="watch">
+              <span>Normal <b id="w-normal">–</b></span>
+              <span>Spec <b id="w-spec">–</b></span>
+              <span class="saved">Delta <b id="w-saved">–</b></span>
+            </div>
+            <span class="compare-note" id="compare-note">Run Compare both to see Normal vs. Speculative wall-clock delta (includes LLM variance).</span>
+            <span id="k-saved" hidden>–</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Collapsible Trace Log Drawer -->
+    <div class="drawer" id="log-drawer">
+      <button class="drawer-toggle" id="log-toggle" type="button" aria-expanded="false">
+        <span id="log-label">Trace Log (0) ▸</span>
+        <span class="drawer-preview" id="log-preview">ready</span>
+      </button>
+      <div id="log-wrap"><div id="log"></div></div>
+    </div>
+
+    <div class="rail-foot" id="models">connecting…</div>
+  </aside>
+</main>
 
 <script>
 {
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-let presets = {}, activePreset = "wikipedia", running = null, runStart = 0, race = null, cards = new Map(), totals = {}, activeShadowId = null;
+let presets = {}, activePreset = "wikipedia", running = null, runStart = 0, race = null, cards = new Map(), activeShadowId = null, logCount = 0, swapTimer = null;
+
+$("log-toggle").onclick = () => {
+  const open = $("log-drawer").classList.toggle("open");
+  $("log-toggle").setAttribute("aria-expanded", String(open));
+  $("log-label").textContent = `Trace Log (${logCount}) ${open ? "▾" : "▸"}`;
+};
 
 function markPreset(key) {
   activePreset = key;
@@ -739,7 +910,6 @@ $("task").addEventListener("keydown", ev => {
 document.querySelectorAll("[data-m]").forEach(b => b.onclick = async () => {
   const task = $("task").value.trim(); if (!task) return;
   if (b.dataset.m === "compare") {
-    totals = {};
     for (const k of ["w-normal", "w-spec", "w-saved", "k-saved", "k-hidden", "k-hit", "k-wasted", "k-blocked"]) $(k).textContent = "–";
   }
   const r = await fetch("/api/run", {
@@ -751,9 +921,17 @@ document.querySelectorAll("[data-m]").forEach(b => b.onclick = async () => {
 });
 
 function busy(on) { document.querySelectorAll("[data-m]").forEach(b => b.disabled = on); }
-function log(text, kind) { const d = document.createElement("div"); d.className = kind || ""; d.textContent = text; $("log").prepend(d); }
 
-function placeCursor(which, pos, label) {
+function log(text, kind) {
+  logCount++;
+  const d = document.createElement("div"); d.className = kind || ""; d.textContent = text;
+  $("log").prepend(d);
+  const open = $("log-drawer").classList.contains("open");
+  $("log-label").textContent = `Trace Log (${logCount}) ${open ? "▾" : "▸"}`;
+  $("log-preview").textContent = text;
+}
+
+function placeMarker(which, pos, label) {
   const el = $(which === "g" ? "cur-g" : "cur-a");
   const tag = $(which === "g" ? "cur-g-tag" : "cur-a-tag");
   if (!pos || !Array.isArray(pos) || $("frame").hidden) { el.classList.remove("on"); return; }
@@ -765,44 +943,48 @@ function placeCursor(which, pos, label) {
   const ox = (vw - rw) / 2;
   const px = ox + pos[0] * rw;
   const py = pos[1] * rh;
-  tag.textContent = (which === "g" ? "Guesser: " : "Agent: ") + (label || "");
-  el.style.transform = `translate3d(${px - 4}px, ${py - 2}px, 0)`;
+  tag.textContent = (which === "g" ? "Guess: " : "Agent: ") + (label || "");
+  el.style.transform = which === "g" ? `translate3d(${px}px, ${py}px, 0)` : `translate3d(${px - 4}px, ${py - 2}px, 0)`;
   el.classList.add("on");
-  el.classList.remove("pulse");
-  void el.offsetWidth;
-  el.classList.add("pulse");
+  if (which === "a") {
+    el.classList.remove("pulse");
+    void el.offsetWidth;
+    el.classList.add("pulse");
+  }
 }
 
-function clearCursors() {
-  $("cur-g").classList.remove("on", "pulse");
+function clearMarkers() {
+  $("cur-g").classList.remove("on");
   $("cur-a").classList.remove("on", "pulse");
 }
 
-function setBridge(text, cls) {
-  const b = $("bridge-badge");
-  b.textContent = text;
-  b.className = "bridge-badge" + (cls ? " " + cls : "");
+function flashSwapInBrowser(loadS) {
+  const b = $("swap-badge"), box = $("main-box");
+  b.textContent = loadS != null ? `⚡ Swapped from shadow · ${loadS.toFixed(1)}s saved` : "⚡ Swapped from shadow";
+  b.classList.add("show");
+  box.classList.add("swap-flash");
+  clearTimeout(swapTimer);
+  swapTimer = setTimeout(() => { b.classList.remove("show"); box.classList.remove("swap-flash"); }, 3200);
 }
 
-function resetShadowStage(isNormal) {
+function resetShadowUI(isNormal) {
   activeShadowId = null;
-  $("shadow-box").className = "browser" + (isNormal ? " shadow-off" : "");
+  $("spec-card").className = "spec-card" + (isNormal ? " off" : "");
   $("s-frame").hidden = true;
   $("s-empty").style.display = "flex";
-  $("s-state").textContent = isNormal ? "off (normal)" : "racing…";
+  $("s-state").textContent = isNormal ? "off (normal)" : "standby";
   $("s-state").className = "pill";
-  $("s-url").textContent = isNormal ? "disabled in Normal mode" : "waiting for Fast Guesser…";
+  $("s-url").textContent = isNormal ? "disabled in Normal mode" : "only swaps into Live Browser if Agent agrees";
   $("s-empty-msg").textContent = isNormal
-    ? "Shadow agent is turned off in Normal mode — Smart Agent runs alone on the left."
-    : "Fast Guesser is racing Smart Agent — the moment it predicts the next page, it preloads live right here.";
+    ? "Shadow speculation is off in Normal mode — Smart Agent runs alone on the left."
+    : "When Fast Guesser finishes first, page N+1 preloads here behind the scenes while Smart Agent thinks.";
   $("s-foot").textContent = isNormal
-    ? "Normal mode: sequential wait (think → navigate → think)."
+    ? "Normal mode: serial wait (think → load → think)."
     : "Read-only GET gate active — unsafe links & POST forms are never speculated.";
   $("s-foot").className = "shadow-foot";
-  setBridge(isNormal ? "normal" : "racing", "");
 }
 
-function updateShadowStage(c) {
+function updateShadowUI(c) {
   if (!c) return;
   const st = c.state || "";
   $("s-state").textContent = st;
@@ -812,54 +994,69 @@ function updateShadowStage(c) {
     $("s-frame").hidden = false;
     $("s-empty").style.display = "none";
   }
-  const box = $("shadow-box"), foot = $("s-foot"), pill = $("s-state");
-  box.className = "browser";
+  const card = $("spec-card"), pill = $("s-state"), foot = $("s-foot");
+  card.className = "spec-card";
   pill.className = "pill";
   foot.className = "shadow-foot";
 
   if (st === "PRE-LOADING") {
-    box.classList.add("ready-flash");
+    card.classList.add("ready");
     pill.classList.add("live");
     foot.classList.add("ready");
     foot.textContent = `Preloading ${c.label} while Smart Agent thinks…`;
-    setBridge("preloading", "ready");
+    if (race) { race.preloadStart = performance.now(); race.preloadDur = null; }
   } else if (st === "READY IN SHADOW") {
-    box.classList.add("ready-flash");
+    card.classList.add("ready");
     pill.classList.add("live");
     foot.classList.add("ready");
-    foot.textContent = `Ready in ${c.load_s != null ? c.load_s.toFixed(1) + "s" : "shadow"} — waiting for Smart Agent to confirm…`;
-    setBridge("← ready to swap", "ready");
+    foot.textContent = `Loaded in ${c.load_s != null ? c.load_s.toFixed(1) + "s" : "shadow"} — waiting for Agent to confirm…`;
+    if (race) { race.preloadDur = c.load_s ?? ((performance.now() - (race.preloadStart || race.t0)) / 1000); $("p-fill").classList.add("done"); }
   } else if (st === "COMMITTED") {
-    box.classList.add("hit-flash");
+    card.classList.add("hit");
     pill.classList.add("hit");
     foot.classList.add("hit");
-    foot.textContent = `✓ HIT — Hot-swapped into Main Tab (${c.load_s != null ? c.load_s.toFixed(1) + "s page load hidden" : "instant"})`;
-    setBridge("✓ hot-swapped", "hit");
+    foot.textContent = `✓ Matched — swapped into Live Browser (${c.load_s != null ? c.load_s.toFixed(1) + "s saved" : "instant"})`;
+    flashSwapInBrowser(c.load_s);
   } else if (st === "BLOCKED") {
-    box.classList.add("block-flash");
+    card.classList.add("block");
     pill.classList.add("block");
     foot.classList.add("block");
-    foot.textContent = `⛔ Blocked by read-only safety gate (${c.reason || "unsafe action"})`;
-    setBridge("blocked", "block");
+    foot.textContent = `⛔ Blocked by read-only gate (${c.reason || "unsafe"})`;
   } else if (st === "DISCARDED") {
-    foot.textContent = `✕ MISS — Discarded shadow tab (${c.label}); Smart Agent chose a different step.`;
-    setBridge("discarded", "");
+    foot.textContent = `✕ Discarded (${c.label}) — Agent chose a different action.`;
   }
 }
 
-function renderCards() {
-  $("shadow-count").textContent = cards.size;
-  $("shadows").innerHTML = [...cards.values()].slice(-6).reverse().map(c => `<div class="card ${esc(c.state.split(" ")[0])}">
-    <div class="th">${c.img ? `<img alt="" src="data:image/jpeg;base64,${c.img}">` : esc(c.state === "BLOCKED" ? "blocked" : "loading")}</div>
-    <p><span class="st">${esc(c.state)}</span><span class="lb" title="${esc(c.label)}">${esc(c.label)}</span></p></div>`).join("") || `<span class="empty-note">No shadow tabs yet.</span>`;
+function renderPills() {
+  $("shadow-count").textContent = `${cards.size} shadow tab${cards.size === 1 ? "" : "s"}`;
+  let idx = 0;
+  $("shadows").innerHTML = [...cards.values()].map(c => {
+    idx++;
+    const key = c.state.split(" ")[0];
+    const tag = key === "COMMITTED" ? `HIT${c.load_s != null ? " " + c.load_s.toFixed(1) + "s" : ""}`
+              : key === "DISCARDED" ? "MISS"
+              : key === "BLOCKED" ? "BLOCKED"
+              : key === "READY" ? "READY" : "LOADING";
+    return `<span class="step-pill ${esc(key)}" title="${esc(c.label)}">#${idx} ${esc(tag)}</span>`;
+  }).join("");
 }
 
 function tick() {
-  if (running) $(running === "spec" ? "w-spec" : "w-normal").textContent = ((performance.now() - runStart) / 1000).toFixed(1) + "s";
+  const now = performance.now();
+  if (running) $(running === "spec" ? "w-spec" : "w-normal").textContent = ((now - runStart) / 1000).toFixed(1) + "s";
   if (race) {
-    const t = (performance.now() - race.t0) / 1000, w = s => Math.min(100, s / 8 * 100) + "%";
-    if (!race.g) $("g-fill").style.width = w(t);
-    if (!race.a) $("a-fill").style.width = w(t);
+    const elapsed = (now - race.t0) / 1000;
+    const aSec = race.aDur ?? elapsed;
+    const gSec = race.gDur ?? (race.spec ? elapsed : 0);
+    const pSec = race.preloadDur ?? (race.preloadStart ? (now - race.preloadStart) / 1000 : 0);
+    const maxAxis = Math.max(5, aSec, gSec + pSec);
+    $("a-fill").style.width = Math.min(100, (aSec / maxAxis) * 100) + "%";
+    if (!race.aDone) $("a-t").textContent = elapsed.toFixed(1) + "s";
+    if (race.spec) {
+      $("g-fill").style.width = Math.min(100, (gSec / maxAxis) * 100) + "%";
+      $("p-fill").style.width = Math.min(100 - (gSec / maxAxis) * 100, (pSec / maxAxis) * 100) + "%";
+      if (!race.gDone) $("g-t").textContent = elapsed.toFixed(1) + "s";
+    }
   }
   requestAnimationFrame(tick);
 }
@@ -876,11 +1073,12 @@ es.onmessage = ev => {
       $("sse-txt").textContent = "live";
       break;
     case "run_start":
-      running = e.mode; runStart = performance.now(); busy(true); cards.clear(); renderCards(); clearCursors();
+      running = e.mode; runStart = performance.now(); busy(true); cards.clear(); renderPills(); clearMarkers();
+      $("swap-badge").classList.remove("show");
       $("mode").textContent = e.mode === "spec" ? "speculative" : "normal";
       $("mode").className = "pill " + (e.mode === "spec" ? "live" : "normal-live");
       $("answer").style.display = "none";
-      resetShadowStage(e.mode !== "spec");
+      resetShadowUI(e.mode !== "spec");
       log(`— ${e.mode === "spec" ? "Speculative" : "Normal"} run —`, "actor");
       break;
     case "frame":
@@ -890,33 +1088,34 @@ es.onmessage = ev => {
       $("url").textContent = e.url;
       break;
     case "race_start":
-      race = {t0: performance.now(), g: !e.spec, a: false};
-      clearCursors();
+      race = {t0: performance.now(), spec: e.spec, gDone: !e.spec, aDone: false, gDur: e.spec ? null : 0, aDur: null, preloadStart: null, preloadDur: null};
+      clearMarkers();
       $("step").textContent = "step " + e.step;
       $("g-lane").style.opacity = e.spec ? 1 : 0.35;
-      for (const k of ["g-t", "a-t"]) $(k).textContent = "thinking…";
-      $("g-fill").style.width = "0"; $("a-fill").style.width = "0";
-      $("g-what").textContent = e.spec ? "racing Smart Agent…" : "off in normal mode";
-      $("a-what").textContent = "reasoning over page…";
+      $("g-t").textContent = e.spec ? "0.0s" : "off";
+      $("a-t").textContent = "0.0s";
+      $("g-fill").style.width = "0"; $("p-fill").style.width = "0"; $("p-fill").classList.remove("done");
+      $("a-fill").style.width = "0";
+      $("g-what").textContent = e.spec ? "guessing…" : "off in normal mode";
+      $("a-what").textContent = "thinking…";
       $("mode").textContent = e.spec ? "thinking…" : "normal · thinking…";
       if (e.spec) {
         $("s-state").textContent = "racing…";
         $("s-state").className = "pill live";
-        setBridge("racing", "");
       }
       break;
     case "guess_done":
-      if (race) race.g = true;
+      if (race) { race.gDone = true; race.gDur = e.t ?? 0; }
       $("g-t").textContent = e.t == null ? "dropped" : e.t.toFixed(1) + "s";
-      $("g-what").textContent = e.label + (e.conf ? ` · conf ${Number(e.conf).toFixed(2)}` : "") + (e.t != null && !e.safe && e.label !== "error" ? " · not opened" : "");
-      if (e.pos) placeCursor("g", e.pos, e.label);
+      $("g-what").textContent = e.label;
+      if (e.pos) placeMarker("g", e.pos, e.label);
       break;
     case "agent_done":
-      if (race) race.a = true;
+      if (race) { race.aDone = true; race.aDur = e.t; }
       $("a-t").textContent = e.t.toFixed(1) + "s";
       $("a-what").textContent = e.label;
       $("mode").textContent = e.label === "done" ? "done" : "decided";
-      if (e.pos) placeCursor("a", e.pos, e.label);
+      if (e.pos) placeMarker("a", e.pos, e.label);
       break;
     case "shadow": {
       const c = cards.get(e.id) || {};
@@ -926,16 +1125,15 @@ es.onmessage = ev => {
       if (e.reason !== undefined) c.reason = e.reason;
       cards.set(e.id, c);
       activeShadowId = e.id;
-      updateShadowStage(c);
-      renderCards();
+      updateShadowUI(c);
+      renderPills();
       break;
     }
     case "thumb": {
       const c = cards.get(e.id);
       if (c) {
         c.img = e.img;
-        if (activeShadowId === e.id) updateShadowStage(c);
-        renderCards();
+        if (activeShadowId === e.id) updateShadowUI(c);
       }
       break;
     }
@@ -943,12 +1141,12 @@ es.onmessage = ev => {
       log(e.text, e.kind);
       break;
     case "run_end":
-      running = null; race = null; busy(false); totals[e.mode] = e.total;
+      running = null; race = null; busy(false);
       $("mode").className = "pill" + (e.outcome === "done" ? " hit" : "");
       $("mode").textContent = e.outcome === "done" ? "done" : e.outcome;
       if (e.mode === "spec") {
-        if (activeShadowId && cards.has(activeShadowId)) updateShadowStage(cards.get(activeShadowId));
-        else { $("s-state").textContent = "standby"; $("s-state").className = "pill"; setBridge("done", ""); }
+        if (activeShadowId && cards.has(activeShadowId)) updateShadowUI(cards.get(activeShadowId));
+        else { $("s-state").textContent = "standby"; $("s-state").className = "pill"; }
       }
       $(e.mode === "spec" ? "w-spec" : "w-normal").textContent = e.total.toFixed(1) + "s";
       if (e.mode === "spec") {
@@ -964,6 +1162,7 @@ es.onmessage = ev => {
       if (!e.ok) { $("w-saved").textContent = $("k-saved").textContent = "n/a"; log("Not compared: a run did not finish.", "block"); break; }
       const d = e.normal - e.spec, pct = Math.round(100 * d / e.normal);
       $("w-saved").textContent = $("k-saved").textContent = `${d.toFixed(1)}s (${pct}%)`;
+      $("compare-note").textContent = "Wall-clock delta includes LLM latency variance; real deterministic win is Page-load time hidden above.";
       break;
     }
   }
