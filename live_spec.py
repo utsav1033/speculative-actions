@@ -302,7 +302,8 @@ class Live:
             self.emit("shadow", id=page.tab_id, state="READY IN SHADOW", label=label)
             await self.shot(page, "thumb", id=page.tab_id)
             return page
-        except asyncio.CancelledError:
+        except asyncio.CancelledError:                               # a miss while still loading
+            self.emit("shadow", id=page.tab_id, state="DISCARDED", label=label)
             await page.context.close()
             raise
         except Exception:
