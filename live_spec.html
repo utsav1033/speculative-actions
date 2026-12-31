@@ -3,129 +3,799 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Live speculative actions</title>
+<title>Speculative Actions — Live Prototype</title>
+<meta name="description" content="Live speculative actions browser prototype racing a fast guesser against an authoritative reasoning agent with read-only shadow tabs.">
 <link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:dark;--bg:#0d1016;--panel:#151a23;--line:#262d3a;--ink:#e8ebf2;--mute:#8d96a8;--blue:#5aa2e6;--red:#ff5a66;--gold:#f2c14e}
-*{box-sizing:border-box;min-width:0}
-html,body{height:100%}
-body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;display:flex;flex-direction:column}
-button{font:inherit;cursor:pointer;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:8px;min-height:40px;padding:0 14px}
-button:hover{border-color:var(--blue)}button:focus-visible,input:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
-button.go{background:var(--blue);border-color:var(--blue);color:#0d1016;font-weight:700}
-button:disabled{opacity:.5;cursor:wait}
-#top{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 14px;border-bottom:1px solid var(--line)}
-#task{flex:1 1 380px;font:inherit;font-size:16px;min-height:42px;padding:0 12px;border-radius:8px;border:1px solid var(--line);background:#0a0d12;color:var(--ink)}
-.presets,.runs{display:flex;gap:6px;flex-wrap:wrap}
-#watch{display:flex;gap:14px;font-variant-numeric:tabular-nums;font-size:14px;color:var(--mute);margin-left:auto}
-#watch b{color:var(--ink);font-size:18px}#watch .saved b{color:var(--gold)}
-main{flex:1;display:grid;grid-template-columns:minmax(0,65fr) minmax(0,35fr);min-height:0}
-#left{display:flex;flex-direction:column;padding:12px;min-height:0}
-.browser{flex:1;display:flex;flex-direction:column;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#fff;min-height:0}
-.urlbar{display:flex;gap:8px;align-items:center;background:var(--panel);padding:8px 10px;border-bottom:1px solid var(--line);font-size:13px}
-.dots{display:flex;gap:5px}.dots i{width:10px;height:10px;border-radius:50%;background:var(--line);display:block}
-#url{flex:1;background:#0a0d12;border-radius:6px;padding:4px 10px;color:var(--mute);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-#mode{font-size:12px;border-radius:5px;padding:2px 8px;background:var(--line)}
-.view{flex:1;position:relative;background:#f4f5f7;min-height:0}
-#frame{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;object-position:top}
-#empty{position:absolute;inset:0;display:grid;place-items:center;color:#667;font-size:15px;text-align:center;padding:20px}
-#answer{margin-top:10px;padding:10px 12px;border-radius:8px;background:var(--panel);border:1px solid var(--line);display:none}
-#answer b{color:var(--gold)}
-#right{border-left:1px solid var(--line);padding:12px;display:flex;flex-direction:column;gap:14px;overflow-y:auto;min-height:0}
-h2{font-size:14px;margin:0 0 8px;color:var(--mute);font-weight:600}
-.race{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px}
-.lane{margin-bottom:10px}.lane:last-child{margin-bottom:0}
-.lane .head{display:flex;justify-content:space-between;font-size:13px;margin-bottom:4px}
-.track{height:10px;background:#0a0d12;border-radius:5px;overflow:hidden}
-.fill{height:100%;width:0;border-radius:5px}
-#g-fill{background:var(--gold)}#a-fill{background:var(--blue)}
-.lane .what{font-size:12.5px;color:var(--mute);margin-top:3px;min-height:18px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#step{font-size:12px;color:var(--mute)}
-#shadows{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-.card{background:var(--panel);border:1px solid var(--line);border-radius:8px;overflow:hidden;font-size:12px}
-.card .th{aspect-ratio:16/10;background:#0a0d12;display:grid;place-items:center;color:var(--mute)}
-.card img{width:100%;height:100%;object-fit:cover;object-position:top;display:block}
-.card p{margin:0;padding:6px 8px;display:flex;flex-direction:column;gap:3px}
-.card .lb{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.st{font-weight:700;font-size:11px;letter-spacing:.02em}
-.PRE-LOADING .st{color:var(--gold)}.READY .st{color:var(--blue)}.COMMITTED{border-color:var(--blue)}.COMMITTED .st{color:var(--blue)}
-.DISCARDED{opacity:.45}.DISCARDED .st{color:var(--mute)}.BLOCKED{border-color:var(--red)}.BLOCKED .st{color:var(--red)}
-#log{font-size:12.5px;display:flex;flex-direction:column;gap:3px;color:var(--mute)}
-#log .actor{color:var(--ink)}#log .hit{color:var(--blue);font-weight:600}#log .block{color:var(--red)}#log .spec{color:var(--gold)}
-#strip{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));border-top:1px solid var(--line)}
-.k{padding:10px 14px;border-right:1px solid var(--line)}.k:last-child{border-right:0}
-.k b{display:block;font-size:24px;line-height:1.1;font-variant-numeric:tabular-nums}.k span{font-size:12.5px;color:var(--mute)}
-#k-hidden{color:var(--gold)}
-#models{font-size:12px;color:var(--mute);padding:0 14px 8px}
-@media(max-width:900px){main{grid-template-columns:1fr}#right{border-left:0}.browser{min-height:55vh}#strip{grid-template-columns:repeat(2,minmax(0,1fr))}#watch{margin-left:0}}
+:root {
+  color-scheme: light;
+  --bg: #f4f3ee;
+  --surface: #faf9f6;
+  --paper: #ffffff;
+  --well: #eae8e0;
+  --line: rgba(22, 22, 20, 0.11);
+  --line-strong: rgba(22, 22, 20, 0.22);
+  --ink: #161614;
+  --ink-2: #4a4944;
+  --mute: #76746c;
+  --amber: #c25514;
+  --amber-soft: rgba(194, 85, 20, 0.10);
+  --green: #176b3a;
+  --green-soft: rgba(23, 107, 58, 0.10);
+  --red: #b42318;
+  --red-soft: rgba(180, 35, 24, 0.09);
+  --sans: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+* { box-sizing: border-box; min-width: 0; }
+html, body { height: 100%; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 13.5px/1.45 var(--sans);
+  -webkit-font-smoothing: antialiased;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ── Top prototype bar ─────────────────────────────────────────── */
+header#hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 8px 18px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+  flex-shrink: 0;
+}
+
+.brand {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.brand h1 {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+
+.brand .tag {
+  font: 11px/1 var(--mono);
+  color: var(--mute);
+  letter-spacing: 0.02em;
+}
+
+.meta-right {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+#models {
+  font: 11.5px/1.3 var(--mono);
+  color: var(--ink-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sse-dot {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: 11px/1 var(--mono);
+  color: var(--mute);
+  flex-shrink: 0;
+}
+
+.sse-dot i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--line-strong);
+  display: block;
+  transition: background 180ms ease;
+}
+
+.sse-dot.on { color: var(--green); }
+.sse-dot.on i { background: var(--green); }
+
+/* ── Command bar ───────────────────────────────────────────────── */
+#top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 18px;
+  background: var(--bg);
+  border-bottom: 1px solid var(--line);
+  flex-shrink: 0;
+}
+
+.presets, .runs {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--surface);
+  flex-shrink: 0;
+}
+
+button {
+  appearance: none;
+  font: 500 12.5px/1 var(--sans);
+  cursor: pointer;
+  color: var(--ink-2);
+  background: transparent;
+  border: 0;
+  height: 34px;
+  padding: 0 12px;
+  transition: background 120ms ease, color 120ms ease;
+  white-space: nowrap;
+}
+
+.presets button + button,
+.runs button + button {
+  border-left: 1px solid var(--line);
+}
+
+button:hover:not(:disabled) {
+  background: var(--well);
+  color: var(--ink);
+}
+
+button:focus-visible,
+input:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: -2px;
+}
+
+.presets button.active {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+button.go {
+  background: var(--ink);
+  color: var(--paper);
+  font-weight: 500;
+  padding: 0 14px;
+}
+
+button.go:hover:not(:disabled) {
+  background: #2b2a27;
+  color: var(--paper);
+}
+
+button:disabled {
+  opacity: 0.42;
+  cursor: wait;
+}
+
+#task {
+  flex: 1 1 320px;
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 6px;
+  border: 1px solid var(--line-strong);
+  background: var(--paper);
+  color: var(--ink);
+  font: 13.5px/1 var(--sans);
+  transition: border-color 120ms ease;
+}
+
+#task:hover { border-color: rgba(22, 22, 20, 0.36); }
+#task:focus { border-color: var(--ink); outline: none; }
+
+#watch {
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+  margin-left: auto;
+  padding-left: 8px;
+  font-variant-numeric: tabular-nums;
+}
+
+#watch span {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font: 11px/1 var(--mono);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--mute);
+}
+
+#watch b {
+  font: 600 15px/1 var(--mono);
+  color: var(--ink);
+  text-transform: none;
+  letter-spacing: -0.02em;
+}
+
+#watch .saved b { color: var(--amber); }
+
+/* ── Main split workbench ──────────────────────────────────────── */
+main {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 64fr) minmax(320px, 36fr);
+  min-height: 0;
+}
+
+#left {
+  display: flex;
+  flex-direction: column;
+  padding: 14px 18px;
+  gap: 10px;
+  min-height: 0;
+}
+
+.browser {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  background: var(--paper);
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  overflow: hidden;
+  min-height: 0;
+}
+
+.urlbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 12px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+  flex-shrink: 0;
+}
+
+.dots {
+  display: flex;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.dots i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--line-strong);
+  display: block;
+}
+
+#url {
+  flex: 1;
+  font: 12px/1.3 var(--mono);
+  color: var(--ink-2);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+#mode {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: 500 11px/1 var(--mono);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--mute);
+  padding: 4px 8px;
+  border-radius: 4px;
+  background: var(--well);
+  flex-shrink: 0;
+}
+
+#mode.live {
+  background: var(--amber-soft);
+  color: var(--amber);
+}
+
+#mode.normal-live {
+  background: rgba(22, 22, 20, 0.08);
+  color: var(--ink);
+}
+
+.view {
+  flex: 1;
+  position: relative;
+  background: var(--paper);
+  min-height: 0;
+}
+
+#frame {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: top center;
+  background: var(--paper);
+}
+
+#empty {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 28px;
+  text-align: center;
+  background: var(--surface);
+}
+
+#empty .eyebrow {
+  font: 500 11px/1 var(--mono);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--mute);
+}
+
+#empty p {
+  margin: 0;
+  max-width: 420px;
+  font-size: 13.5px;
+  color: var(--ink-2);
+}
+
+#empty .hint {
+  font: 11.5px/1.4 var(--mono);
+  color: var(--mute);
+}
+
+#answer {
+  display: none;
+  padding: 10px 14px;
+  background: var(--paper);
+  border: 1px solid var(--line-strong);
+  border-left: 3px solid var(--ink);
+  border-radius: 4px;
+  font-size: 13.5px;
+  color: var(--ink);
+  flex-shrink: 0;
+}
+
+#answer b {
+  font: 600 11px/1 var(--mono);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--mute);
+  margin-right: 8px;
+}
+
+/* ── Right telemetry column ────────────────────────────────────── */
+#right {
+  border-left: 1px solid var(--line);
+  background: var(--surface);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.pane {
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--line);
+  flex-shrink: 0;
+}
+
+.pane.grow {
+  flex: 1;
+  border-bottom: 0;
+  display: flex;
+  flex-direction: column;
+  min-height: 150px;
+}
+
+.pane-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+h2 {
+  margin: 0;
+  font: 600 11px/1 var(--mono);
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: var(--mute);
+}
+
+#step, #shadow-count {
+  font: 11px/1 var(--mono);
+  color: var(--mute);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Race tracks */
+.race {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.lane {
+  transition: opacity 160ms ease;
+}
+
+.lane .head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-bottom: 5px;
+}
+
+.lane .name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.lane .sw {
+  width: 7px;
+  height: 7px;
+  border-radius: 2px;
+  display: inline-block;
+}
+
+.lane .sw.g { background: var(--amber); }
+.lane .sw.a { background: var(--ink); }
+
+.lane .time {
+  font: 500 12px/1 var(--mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-2);
+}
+
+.track {
+  height: 6px;
+  background: var(--well);
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+.fill {
+  height: 100%;
+  width: 0;
+  border-radius: 3px;
+  will-change: width;
+}
+
+#g-fill { background: var(--amber); }
+#a-fill { background: var(--ink); }
+
+.lane .what {
+  font: 11.5px/1.35 var(--mono);
+  color: var(--mute);
+  margin-top: 5px;
+  min-height: 16px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.scale {
+  display: flex;
+  justify-content: space-between;
+  font: 10px/1 var(--mono);
+  color: var(--mute);
+  opacity: 0.75;
+  margin-top: -2px;
+}
+
+/* Shadow tabs */
+#shadows {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.empty-note {
+  font: 12px/1.4 var(--mono);
+  color: var(--mute);
+  grid-column: 1 / -1;
+}
+
+.card {
+  background: var(--paper);
+  border: 1px solid var(--line-strong);
+  border-radius: 5px;
+  overflow: hidden;
+  transition: opacity 160ms ease, border-color 160ms ease;
+  animation: cardIn 160ms ease-out;
+}
+
+@keyframes cardIn {
+  from { opacity: 0; transform: translateY(3px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.card .th {
+  aspect-ratio: 16 / 10;
+  background: var(--well);
+  display: grid;
+  place-items: center;
+  font: 11px/1 var(--mono);
+  color: var(--mute);
+  border-bottom: 1px solid var(--line);
+}
+
+.card img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top;
+  display: block;
+}
+
+.card p {
+  margin: 0;
+  padding: 6px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.st {
+  font: 600 10px/1.1 var(--mono);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.card .lb {
+  font: 11.5px/1.3 var(--mono);
+  color: var(--ink-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.PRE-LOADING .st { color: var(--amber); }
+.READY .st { color: var(--ink); }
+.COMMITTED .st { color: var(--green); }
+.COMMITTED p { background: var(--green-soft); }
+.DISCARDED { opacity: 0.5; }
+.DISCARDED .st { color: var(--mute); }
+.BLOCKED .st { color: var(--red); }
+.BLOCKED p { background: var(--red-soft); }
+
+/* Trace log */
+#log {
+  font: 11.5px/1.55 var(--mono);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  color: var(--mute);
+  overflow-y: auto;
+  min-height: 0;
+}
+
+#log div {
+  word-break: break-word;
+}
+
+#log .actor { color: var(--ink); font-weight: 500; }
+#log .hit { color: var(--green); font-weight: 600; }
+#log .block { color: var(--red); font-weight: 500; }
+#log .spec { color: var(--amber); }
+#log .sys { color: var(--ink-2); }
+
+/* ── Bottom KPI instrumentation strip ──────────────────────────── */
+#strip {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  background: var(--surface);
+  border-top: 1px solid var(--line);
+  flex-shrink: 0;
+}
+
+.k {
+  padding: 10px 18px;
+  border-right: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.k:last-child { border-right: 0; }
+
+.k b {
+  font: 600 21px/1.15 var(--mono);
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+
+.k span {
+  font: 11px/1.3 var(--sans);
+  color: var(--mute);
+}
+
+#k-hidden { color: var(--amber); }
+
+/* ── Responsive ────────────────────────────────────────────────── */
+@media (max-width: 960px) {
+  main { grid-template-columns: 1fr; }
+  #right { border-left: 0; border-top: 1px solid var(--line); overflow-y: visible; }
+  .browser { min-height: 52vh; }
+  #strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .k { border-bottom: 1px solid var(--line); }
+  #watch { margin-left: 0; padding-left: 0; }
+  header#hdr { flex-direction: column; align-items: flex-start; gap: 4px; }
+}
 </style>
 </head>
 <body>
-<div id="top">
-  <input id="task" aria-label="Task" value="Find the director of Parasite (2019 film) and what university they attended.">
-  <div class="presets">
-    <button id="p-wikipedia" data-p="wikipedia">Wikipedia</button>
-    <button id="p-github" data-p="github">GitHub</button>
-    <button id="p-arxiv" data-p="arxiv">arXiv</button>
+<header id="hdr">
+  <div class="brand">
+    <h1>Speculative Actions</h1>
+    <span class="tag">live browser prototype</span>
   </div>
-  <div class="runs">
+  <div class="meta-right">
+    <div id="models">connecting…</div>
+    <span class="sse-dot" id="sse-dot"><i></i><span id="sse-txt">sse</span></span>
+  </div>
+</header>
+
+<div id="top">
+  <div class="presets" role="group" aria-label="Task presets">
+    <button id="p-wikipedia" data-p="wikipedia" class="active">Wikipedia</button>
+    <button id="p-arxiv" data-p="arxiv">arXiv</button>
+    <button id="p-github" data-p="github">GitHub</button>
+  </div>
+  <input id="task" aria-label="Task" value="Find the director of Parasite (2019 film) and what university they attended.">
+  <div class="runs" role="group" aria-label="Run mode">
     <button id="run-normal" data-m="normal">Normal</button>
     <button id="run-spec" data-m="spec">Speculative</button>
     <button id="run-compare" data-m="compare" class="go">Compare both</button>
   </div>
   <div id="watch">
     <span>Normal <b id="w-normal">–</b></span>
-    <span>Speculative <b id="w-spec">–</b></span>
-    <span class="saved">Difference <b id="w-saved">–</b></span>
+    <span>Spec <b id="w-spec">–</b></span>
+    <span class="saved">Delta <b id="w-saved">–</b></span>
   </div>
 </div>
-<div id="models"></div>
+
 <main>
   <section id="left">
     <div class="browser">
-      <div class="urlbar"><span class="dots"><i></i><i></i><i></i></span><span id="url">about:blank</span><span id="mode">idle</span></div>
-      <div class="view"><div id="empty">Pick a preset or type a task, then press Compare both.<br>Real pages from the agent's headless browser stream here.</div><img id="frame" alt="Agent browser" hidden></div>
+      <div class="urlbar">
+        <span class="dots"><i></i><i></i><i></i></span>
+        <span id="url">about:blank</span>
+        <span id="mode">idle</span>
+      </div>
+      <div class="view">
+        <div id="empty">
+          <span class="eyebrow">Headless Chromium · Read-Only GET Gate</span>
+          <p>Choose a preset or enter any read-only web task with a URL, then press <strong>Compare both</strong>.</p>
+          <span class="hint">Guesser races Agent per step · shadow tabs preload in parallel · hot-swap on hit</span>
+        </div>
+        <img id="frame" alt="Agent browser viewport" hidden>
+      </div>
     </div>
     <div id="answer"></div>
   </section>
-  <section id="right">
-    <div>
-      <h2>Race <span id="step"></span></h2>
+
+  <aside id="right">
+    <div class="pane">
+      <div class="pane-head">
+        <h2>01 / Race</h2>
+        <span id="step">idle</span>
+      </div>
       <div class="race">
-        <div class="lane" id="g-lane"><div class="head"><span>Fast Guesser</span><span id="g-t">–</span></div><div class="track"><div class="fill" id="g-fill"></div></div><div class="what" id="g-what"></div></div>
-        <div class="lane"><div class="head"><span>Smart Agent</span><span id="a-t">–</span></div><div class="track"><div class="fill" id="a-fill"></div></div><div class="what" id="a-what"></div></div>
+        <div class="lane" id="g-lane">
+          <div class="head">
+            <span class="name"><i class="sw g"></i>Fast Guesser</span>
+            <span class="time" id="g-t">–</span>
+          </div>
+          <div class="track"><div class="fill" id="g-fill"></div></div>
+          <div class="what" id="g-what"></div>
+        </div>
+        <div class="lane">
+          <div class="head">
+            <span class="name"><i class="sw a"></i>Smart Agent</span>
+            <span class="time" id="a-t">–</span>
+          </div>
+          <div class="track"><div class="fill" id="a-fill"></div></div>
+          <div class="what" id="a-what"></div>
+        </div>
+        <div class="scale"><span>0s</span><span>4s</span><span>8s+</span></div>
       </div>
     </div>
-    <div><h2>Shadow tabs</h2><div id="shadows"></div></div>
-    <div><h2>Log</h2><div id="log"></div></div>
-  </section>
+
+    <div class="pane">
+      <div class="pane-head">
+        <h2>02 / Shadow Tabs</h2>
+        <span id="shadow-count">0</span>
+      </div>
+      <div id="shadows"><span class="empty-note">No shadow tabs opened yet.</span></div>
+    </div>
+
+    <div class="pane grow">
+      <div class="pane-head">
+        <h2>03 / Trace Log</h2>
+      </div>
+      <div id="log"></div>
+    </div>
+  </aside>
 </main>
-<div id="strip">
-  <div class="k"><b id="k-saved">–</b><span>Total difference (incl. Gemini variance)</span></div>
-  <div class="k"><b id="k-hidden">–</b><span>Saved by speculation: page-load time hidden</span></div>
+
+<footer id="strip">
+  <div class="k"><b id="k-hidden">–</b><span>Page-load time hidden (speculation win)</span></div>
   <div class="k"><b id="k-hit">–</b><span>Hit rate</span></div>
   <div class="k"><b id="k-wasted">–</b><span>Wasted tabs</span></div>
   <div class="k"><b id="k-blocked">–</b><span>Unsafe actions blocked</span></div>
-</div>
+  <div class="k"><b id="k-saved">–</b><span>Total delta (incl. LLM variance)</span></div>
+</footer>
+
 <script>
 {
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 let presets = {}, running = null, runStart = 0, race = null, cards = new Map(), totals = {};
-document.querySelectorAll("[data-p]").forEach(b => b.onclick = () => { if (presets[b.dataset.p]) $("task").value = presets[b.dataset.p]; });
+
+function markPreset(key) {
+  document.querySelectorAll("[data-p]").forEach(b => b.classList.toggle("active", b.dataset.p === key));
+}
+
+document.querySelectorAll("[data-p]").forEach(b => b.onclick = () => {
+  if (presets[b.dataset.p]) $("task").value = presets[b.dataset.p];
+  markPreset(b.dataset.p);
+});
+
+$("task").addEventListener("input", () => {
+  const val = $("task").value.trim();
+  const match = Object.keys(presets).find(k => presets[k] === val) || "";
+  markPreset(match);
+});
+
+$("task").addEventListener("keydown", ev => {
+  if (ev.key === "Enter" && !$("run-compare").disabled) $("run-compare").click();
+});
+
 document.querySelectorAll("[data-m]").forEach(b => b.onclick = async () => {
   const task = $("task").value.trim(); if (!task) return;
-  if (b.dataset.m === "compare") { totals = {}; for (const k of ["w-normal", "w-spec", "w-saved", "k-saved"]) $(k).textContent = "–"; }
+  if (b.dataset.m === "compare") {
+    totals = {};
+    for (const k of ["w-normal", "w-spec", "w-saved", "k-saved", "k-hidden", "k-hit", "k-wasted", "k-blocked"]) $(k).textContent = "–";
+  }
   const r = await fetch("/api/run", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({task, mode: b.dataset.m})});
   if ((await r.json()).busy) log("Busy: a run is in progress.", "block");
 });
+
 function busy(on) { document.querySelectorAll("[data-m]").forEach(b => b.disabled = on); }
 function log(text, kind) { const d = document.createElement("div"); d.className = kind || ""; d.textContent = text; $("log").prepend(d); }
+
 function renderCards() {
+  $("shadow-count").textContent = cards.size;
   $("shadows").innerHTML = [...cards.values()].slice(-6).reverse().map(c => `<div class="card ${esc(c.state.split(" ")[0])}">
-    <div class="th">${c.img ? `<img alt="" src="data:image/jpeg;base64,${c.img}">` : esc(c.state === "BLOCKED" ? "not opened" : "loading")}</div>
-    <p><span class="st">${esc(c.state)}</span><span class="lb" title="${esc(c.label)}">${esc(c.label)}</span></p></div>`).join("") || `<span style="color:var(--mute);font-size:13px">None yet</span>`;
+    <div class="th">${c.img ? `<img alt="" src="data:image/jpeg;base64,${c.img}">` : esc(c.state === "BLOCKED" ? "not opened" : "loading…")}</div>
+    <p><span class="st">${esc(c.state)}</span><span class="lb" title="${esc(c.label)}">${esc(c.label)}</span></p></div>`).join("") || `<span class="empty-note">No shadow tabs opened yet.</span>`;
 }
+
 function tick() {
   if (running) $(running === "spec" ? "w-spec" : "w-normal").textContent = ((performance.now() - runStart) / 1000).toFixed(1) + "s";
   if (race) {
@@ -136,42 +806,82 @@ function tick() {
   requestAnimationFrame(tick);
 }
 requestAnimationFrame(tick);
+
 const es = new EventSource("/events");
 es.onmessage = ev => {
   const e = JSON.parse(ev.data);
   switch (e.type) {
-    case "config": presets = e.presets; $("models").textContent = e.models; break;
+    case "config":
+      presets = e.presets;
+      $("models").textContent = e.models;
+      $("sse-dot").classList.add("on");
+      $("sse-txt").textContent = "live";
+      break;
     case "run_start":
       running = e.mode; runStart = performance.now(); busy(true); cards.clear(); renderCards();
-      $("mode").textContent = e.mode === "spec" ? "speculative" : "normal"; $("answer").style.display = "none";
-      log(`— ${e.mode === "spec" ? "Speculative" : "Normal"} run —`, "actor"); break;
+      $("mode").textContent = e.mode === "spec" ? "speculative" : "normal";
+      $("mode").className = e.mode === "spec" ? "live" : "normal-live";
+      $("answer").style.display = "none";
+      log(`— ${e.mode === "spec" ? "Speculative" : "Normal"} run —`, "actor");
+      break;
     case "frame":
-      $("frame").src = "data:image/jpeg;base64," + e.img; $("frame").hidden = false; $("empty").style.display = "none"; $("url").textContent = e.url; break;
+      $("frame").src = "data:image/jpeg;base64," + e.img;
+      $("frame").hidden = false;
+      $("empty").style.display = "none";
+      $("url").textContent = e.url;
+      break;
     case "race_start":
       race = {t0: performance.now(), g: !e.spec, a: false};
-      $("step").textContent = "· step " + e.step; $("g-lane").style.opacity = e.spec ? 1 : .35;
+      $("step").textContent = "step " + e.step;
+      $("g-lane").style.opacity = e.spec ? 1 : 0.35;
       for (const k of ["g-t", "a-t"]) $(k).textContent = "thinking…";
-      $("g-fill").style.width = "0"; $("a-fill").style.width = "0"; $("g-what").textContent = e.spec ? "" : "off in normal mode"; $("a-what").textContent = ""; break;
+      $("g-fill").style.width = "0"; $("a-fill").style.width = "0";
+      $("g-what").textContent = e.spec ? "" : "off in normal mode";
+      $("a-what").textContent = "";
+      break;
     case "guess_done":
       if (race) race.g = true;
       $("g-t").textContent = e.t == null ? "dropped" : e.t.toFixed(1) + "s";
-      $("g-what").textContent = e.label + (e.conf ? ` · conf ${Number(e.conf).toFixed(2)}` : "") + (e.t != null && !e.safe && e.label !== "error" ? " · not opened" : ""); break;
+      $("g-what").textContent = e.label + (e.conf ? ` · conf ${Number(e.conf).toFixed(2)}` : "") + (e.t != null && !e.safe && e.label !== "error" ? " · not opened" : "");
+      break;
     case "agent_done":
-      if (race) race.a = true; $("a-t").textContent = e.t.toFixed(1) + "s"; $("a-what").textContent = e.label; break;
-    case "shadow": { const c = cards.get(e.id) || {}; Object.assign(c, {state: e.state, label: e.label}); cards.set(e.id, c); renderCards(); break; }
-    case "thumb": { const c = cards.get(e.id); if (c) { c.img = e.img; renderCards(); } break; }
-    case "log": log(e.text, e.kind); break;
+      if (race) race.a = true;
+      $("a-t").textContent = e.t.toFixed(1) + "s";
+      $("a-what").textContent = e.label;
+      break;
+    case "shadow": {
+      const c = cards.get(e.id) || {};
+      Object.assign(c, {state: e.state, label: e.label});
+      cards.set(e.id, c);
+      renderCards();
+      break;
+    }
+    case "thumb": {
+      const c = cards.get(e.id);
+      if (c) { c.img = e.img; renderCards(); }
+      break;
+    }
+    case "log":
+      log(e.text, e.kind);
+      break;
     case "run_end":
       running = null; race = null; busy(false); totals[e.mode] = e.total;
+      $("mode").className = "";
       $(e.mode === "spec" ? "w-spec" : "w-normal").textContent = e.total.toFixed(1) + "s";
-      if (e.mode === "spec") { $("k-hidden").textContent = e.hidden.toFixed(1) + "s"; $("k-hit").textContent = e.hit_rate == null ? "–" : e.hit_rate + "%"; $("k-wasted").textContent = e.wasted; }
+      if (e.mode === "spec") {
+        $("k-hidden").textContent = e.hidden.toFixed(1) + "s";
+        $("k-hit").textContent = e.hit_rate == null ? "–" : e.hit_rate + "%";
+        $("k-wasted").textContent = e.wasted;
+      }
       $("k-blocked").textContent = e.blocked;
       $("answer").style.display = "block";
-      $("answer").innerHTML = e.answer ? `<b>Answer:</b> ${esc(e.answer)}` : `<b>Stopped:</b> ${esc(e.outcome)}`; break;
+      $("answer").innerHTML = e.answer ? `<b>Answer</b>${esc(e.answer)}` : `<b>Stopped</b>${esc(e.outcome)}`;
+      break;
     case "compare": {
       if (!e.ok) { $("w-saved").textContent = $("k-saved").textContent = "n/a"; log("Not compared: a run did not finish.", "block"); break; }
       const d = e.normal - e.spec, pct = Math.round(100 * d / e.normal);
-      $("w-saved").textContent = $("k-saved").textContent = `${d.toFixed(1)}s (${pct}%)`; break;
+      $("w-saved").textContent = $("k-saved").textContent = `${d.toFixed(1)}s (${pct}%)`;
+      break;
     }
   }
 };
